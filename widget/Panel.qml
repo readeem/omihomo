@@ -50,8 +50,8 @@ Panel {
     : rulesView.bulkSelector.picking ? rulesView.bulkSelector
     : rulesView.selector.picking ? rulesView.selector
     : settingsView.selector.picking ? settingsView.selector
-    : settingsView.exitSubSelector.picking ? settingsView.exitSubSelector
-    : (settingsView.exitConfigSelector.picking ? settingsView.exitConfigSelector : null)
+    : configsView.exitSubSelector.picking ? configsView.exitSubSelector
+    : (configsView.exitConfigSelector.picking ? configsView.exitConfigSelector : null)
 
   readonly property string subFormUrl: subscriptionsView.urlField.text.trim()
   readonly property string ruleFormValue: rulesView.valueField.text

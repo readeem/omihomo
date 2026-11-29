@@ -902,7 +902,7 @@ Item {
     _settingsCall = edit(["exit", "add", "--", name, subscription, config], function(result, error) {
       root._settingsCall = 0
       if (error) {
-        root.reportError(error, "settings")
+        root.reportError(error, "configs")
         if (done) done(false)
         return
       }
@@ -917,7 +917,7 @@ Item {
     reportDone("Removing exit " + name + "…")
     _settingsCall = edit(["exit", "remove", "--", name], function(result, error) {
       root._settingsCall = 0
-      if (error) return root.reportError(error, "settings")
+      if (error) return root.reportError(error, "configs")
       root.reportDone("")
     })
     return _settingsCall !== 0

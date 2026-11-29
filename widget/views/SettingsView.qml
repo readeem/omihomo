@@ -23,61 +23,6 @@ Item {
   readonly property bool checked: updater.availableVersion !== ""
 
   readonly property alias selector: dnsSelector
-  readonly property alias exitSubSelector: exitSubPicker
-  readonly property alias exitConfigSelector: exitConfigPicker
-
-  property bool exitFormOpen: false
-  property string exitFormSub: ""
-  property string exitFormConfig: ""
-  property var exitFormConfigs: []
-  property bool exitFormLoading: false
-  property string exitFormError: ""
-
-  function openExitForm() {
-    exitFormOpen = true
-    exitFormError = ""
-    exitNameField.text = ""
-    exitFormConfig = ""
-    exitFormConfigs = []
-    var firstSub = view.service.subscriptions.length > 0 ? view.service.subscriptions[0].name : ""
-    selectExitSub(firstSub)
-  }
-
-  function closeExitForm() {
-    if (exitSubPicker.picking) exitSubPicker.cancel()
-    if (exitConfigPicker.picking) exitConfigPicker.cancel()
-    exitFormOpen = false
-    exitFormError = ""
-    view.panel.endEdit()
-  }
-
-  function selectExitSub(name) {
-    exitFormSub = name || ""
-    exitFormConfig = ""
-    exitFormConfigs = []
-    exitFormError = ""
-    if (exitFormSub === "") return
-    exitFormLoading = true
-    var requested = exitFormSub
-    view.service.loadSubscriptionConfigs(requested, function(configs, error) {
-      if (view.exitFormSub !== requested) return
-      view.exitFormLoading = false
-      if (error) {
-        view.exitFormError = Model.daemonError(error)
-        return
-      }
-      view.exitFormConfigs = configs
-      if (configs.length > 0) view.exitFormConfig = configs[0].name
-    })
-  }
-
-  function saveExitForm() {
-    var name = exitNameField.text.trim()
-    if (name === "" || exitFormSub === "" || exitFormConfig === "") return
-    view.service.addExit(name, exitFormSub, exitFormConfig, function(ok) {
-      if (ok) view.closeExitForm()
-    })
-  }
 
   function reveal(section, index) {
     var item = rows[section]
@@ -216,31 +161,6 @@ Item {
             checked: view.service.tunRedirectActive
             onActivated: view.service.toggleTunRedirect()
           }
-        }
-      }
-
-      SectionLine {
-        theme: view.theme
-        Layout.fillWidth: true
-        Layout.topMargin: Style.space(8)
-        title: "EXITS"
-        note: "stable exit IP via active subscription"
-      }
-
-      Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: exitsColumn.implicitHeight + Style.space(6)
-        radius: view.theme.cardRadius
-        color: view.theme.fill
-        border.width: 1
-        border.color: view.theme.line
-        ColumnLayout {
-          id: exitsColumn
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          anchors.margins: Style.space(3)
-          spacing: Style.space(4)
 
           SettingRow {
             id: exitFailClosedRow
@@ -251,182 +171,6 @@ Item {
             subtitle: "reject traffic instead of falling back when an exit is unavailable"
             checked: view.service.exitFailClosedActive
             onActivated: view.service.toggleExitFailClosed()
-          }
-
-          Repeater {
-            model: view.service.exits
-            RowLayout {
-              required property var modelData
-              Layout.fillWidth: true
-              Layout.leftMargin: Style.space(8)
-              Layout.rightMargin: Style.space(8)
-              Layout.topMargin: Style.space(2)
-              Layout.bottomMargin: Style.space(2)
-              spacing: Style.space(8)
-
-              ColumnLayout {
-                Layout.fillWidth: true
-                spacing: Style.space(2)
-                PanelText {
-                  theme: view.theme
-                  Layout.fillWidth: true
-                  text: modelData.name + (modelData.name === view.service.effectiveActiveExit ? " · active" : "")
-                  color: modelData.available ? view.theme.foreground : view.theme.urgent
-                  font.pixelSize: Style.font.body
-                  elide: Text.ElideRight
-                }
-                PanelText {
-                  theme: view.theme
-                  Layout.fillWidth: true
-                  text: modelData.available
-                    ? modelData.subscription + " · " + modelData.config
-                    : "▲ " + (modelData.error || "unavailable") + (modelData.failClosed ? " (rejecting)" : "")
-                  color: modelData.available ? view.theme.faint : view.theme.urgent
-                  elide: Text.ElideRight
-                }
-              }
-
-              SmallButton {
-                theme: view.theme
-                text: "remove"
-                danger: true
-                enabled: view.service.ready && !view.service.busy
-                onClicked: view.service.removeExit(modelData.name)
-              }
-            }
-          }
-
-          RowLayout {
-            visible: !view.exitFormOpen
-            Layout.fillWidth: true
-            Layout.margins: Style.space(8)
-            spacing: Style.space(6)
-
-            SmallButton {
-              theme: view.theme
-              text: "add exit"
-              enabled: view.service.ready && !view.service.busy && view.service.subscriptions.length > 0
-              onClicked: view.openExitForm()
-            }
-
-            PanelText {
-              theme: view.theme
-              visible: view.service.subscriptions.length === 0
-              Layout.fillWidth: true
-              text: "add a subscription first"
-              color: view.theme.faint
-            }
-          }
-
-          ColumnLayout {
-            visible: view.exitFormOpen
-            Layout.fillWidth: true
-            Layout.margins: Style.space(8)
-            spacing: Style.space(6)
-
-            PanelField {
-              id: exitNameField
-              panel: view.panel
-              theme: view.theme
-              Layout.fillWidth: true
-              foreground: view.theme.foreground
-              placeholderText: "Exit name (e.g. Work)"
-              verticalPadding: Style.space(4)
-              onAccepted: view.saveExitForm()
-              onActiveFocusChanged: view.panel.fieldFocusChanged(exitNameField, activeFocus)
-              Keys.onEscapePressed: view.closeExitForm()
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: Style.space(6)
-
-              PanelText {
-                theme: view.theme
-                text: "Subscription"
-                color: view.theme.dim
-              }
-
-              Item { Layout.fillWidth: true }
-
-              Selector {
-                id: exitSubPicker
-                panel: view.panel
-                section: "exitSub"
-                pickerHost: pickerDock
-                placeholderText: "Filter subscriptions"
-                choices: view.service.subscriptions.map(function(s) {
-                  return { value: s.name, label: s.name, description: s.active ? "active" : "" }
-                })
-                value: view.exitFormSub
-                onSelected: function(value) { view.selectExitSub(value) }
-              }
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: Style.space(6)
-
-              PanelText {
-                theme: view.theme
-                text: "Config"
-                color: view.theme.dim
-              }
-
-              Item { Layout.fillWidth: true }
-
-              PanelText {
-                theme: view.theme
-                visible: view.exitFormLoading
-                text: "loading…"
-                color: view.theme.faint
-              }
-
-              Selector {
-                id: exitConfigPicker
-                visible: !view.exitFormLoading
-                panel: view.panel
-                section: "exitConfig"
-                pickerHost: pickerDock
-                placeholderText: "Filter configs"
-                choices: view.exitFormConfigs.map(function(c) {
-                  return { value: c.name, label: c.name, description: c.label }
-                })
-                value: view.exitFormConfig
-                onSelected: function(value) { view.exitFormConfig = value }
-              }
-            }
-
-            PanelText {
-              theme: view.theme
-              visible: view.exitFormError !== ""
-              Layout.fillWidth: true
-              text: "▲ " + view.exitFormError
-              color: view.theme.urgent
-              wrapMode: Text.WordWrap
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: Style.space(6)
-
-              SmallButton {
-                theme: view.theme
-                text: "save"
-                primary: true
-                enabled: view.service.ready && !view.service.busy
-                  && exitNameField.text.trim() !== ""
-                  && view.exitFormSub !== ""
-                  && view.exitFormConfig !== ""
-                onClicked: view.saveExitForm()
-              }
-
-              SmallButton {
-                theme: view.theme
-                text: "cancel"
-                onClicked: view.closeExitForm()
-              }
-            }
           }
         }
       }
@@ -699,7 +443,7 @@ Item {
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.bottom: parent.bottom
-    visible: dnsSelector.picking || exitSubPicker.picking || exitConfigPicker.picking
+    visible: dnsSelector.picking
     height: visible ? implicitHeight : 0
   }
 }

@@ -39,12 +39,25 @@ NavRow {
     }
 
     Rectangle {
-      visible: chip.current || !chip.available
+      visible: (chip.current || !chip.available) && !removeButton.visible
       anchors.verticalCenter: parent.verticalCenter
       width: Style.space(5)
       height: width
       radius: width / 2
       color: chip.available ? chip.theme.accent : chip.theme.urgent
+    }
+
+    InlineAction {
+      id: removeButton
+      theme: chip.theme
+      visible: chip.exitEntry !== null && (chip.hovered || hovered)
+      anchors.verticalCenter: parent.verticalCenter
+      iconText: "×"
+      size: Style.space(16)
+      foreground: chip.theme.dim
+      hoverColor: chip.theme.urgent
+      tooltipText: "Remove " + chip.exitName
+      onClicked: chip.panel.service.removeExit(chip.exitName)
     }
   }
 

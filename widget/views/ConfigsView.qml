@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Commons
 import "../components"
+import "../Model.js" as Model
 
 ColumnLayout {
   id: view
@@ -11,9 +12,64 @@ ColumnLayout {
   readonly property Theme theme: panel.theme
   readonly property alias filterField: configFilterField
   readonly property alias list: configList
+  readonly property alias exitSubSelector: exitSubPicker
+  readonly property alias exitConfigSelector: exitConfigPicker
   readonly property real protocolLabelWidth: Math.ceil(Math.max(groupTypeMetrics.advanceWidth, proxyTypeMetrics.advanceWidth))
   readonly property real latencyColumnWidth: Math.max(Style.space(52),
     Math.ceil(Math.max(delayMetrics.advanceWidth, timeoutMetrics.advanceWidth)) + Style.space(12))
+
+  property bool exitFormOpen: false
+  property string exitFormSub: ""
+  property string exitFormConfig: ""
+  property var exitFormConfigs: []
+  property bool exitFormLoading: false
+  property string exitFormError: ""
+
+  function openExitForm() {
+    exitFormOpen = true
+    exitFormError = ""
+    exitNameField.text = ""
+    exitFormConfig = ""
+    exitFormConfigs = []
+    var firstSub = view.service.subscriptions.length > 0 ? view.service.subscriptions[0].name : ""
+    selectExitSub(firstSub)
+  }
+
+  function closeExitForm() {
+    if (exitSubPicker.picking) exitSubPicker.cancel()
+    if (exitConfigPicker.picking) exitConfigPicker.cancel()
+    exitFormOpen = false
+    exitFormError = ""
+    view.panel.endEdit()
+  }
+
+  function selectExitSub(name) {
+    exitFormSub = name || ""
+    exitFormConfig = ""
+    exitFormConfigs = []
+    exitFormError = ""
+    if (exitFormSub === "") return
+    exitFormLoading = true
+    var requested = exitFormSub
+    view.service.loadSubscriptionConfigs(requested, function(configs, error) {
+      if (view.exitFormSub !== requested) return
+      view.exitFormLoading = false
+      if (error) {
+        view.exitFormError = Model.daemonError(error)
+        return
+      }
+      view.exitFormConfigs = configs
+      if (configs.length > 0) view.exitFormConfig = configs[0].name
+    })
+  }
+
+  function saveExitForm() {
+    var name = exitNameField.text.trim()
+    if (name === "" || exitFormSub === "" || exitFormConfig === "") return
+    view.service.addExit(name, exitFormSub, exitFormConfig, function(ok) {
+      if (ok) view.closeExitForm()
+    })
+  }
 
   spacing: Style.space(8)
 
@@ -58,8 +114,6 @@ ColumnLayout {
     wrapMode: Text.WordWrap
   }
 
-  readonly property bool showingExits: view.panel.exitsChipMode && view.service.exits.length > 0
-
   RowLayout {
     visible: view.panel.configsReady
     Layout.fillWidth: true
@@ -93,7 +147,7 @@ ColumnLayout {
         spacing: Style.space(6)
 
         Repeater {
-          model: view.panel.configsReady && !view.showingExits ? view.panel.visibleGroups : []
+          model: view.panel.configsReady && !view.panel.exitsChipMode ? view.panel.visibleGroups : []
           GroupChip {
             required property var modelData
             required property int index
@@ -104,14 +158,14 @@ ColumnLayout {
         }
 
         ExitChip {
-          visible: view.panel.configsReady && view.showingExits
+          visible: view.panel.configsReady && view.panel.exitsChipMode
           panel: view.panel
           exitEntry: null
           rowIndex: 0
         }
 
         Repeater {
-          model: view.panel.configsReady && view.showingExits ? view.service.exits : []
+          model: view.panel.configsReady && view.panel.exitsChipMode ? view.service.exits : []
           ExitChip {
             required property var modelData
             required property int index
@@ -120,21 +174,166 @@ ColumnLayout {
             rowIndex: index + 1
           }
         }
+
+        InlineAction {
+          theme: view.theme
+          visible: view.panel.configsReady && view.panel.exitsChipMode
+          anchors.verticalCenter: parent.verticalCenter
+          iconText: "+"
+          foreground: view.exitFormOpen ? view.theme.accent : view.theme.dim
+          hoverColor: view.theme.foreground
+          enabled: view.service.ready && !view.service.busy && view.service.subscriptions.length > 0
+          tooltipText: view.exitFormOpen ? "Cancel adding exit" : "Add exit"
+          onClicked: view.exitFormOpen ? view.closeExitForm() : view.openExitForm()
+        }
       }
     }
 
-    SmallButton {
+    InlineAction {
       theme: view.theme
-      visible: view.service.exits.length > 0
       Layout.alignment: Qt.AlignVCenter
-      text: view.showingExits ? "groups" : (view.service.effectiveActiveExit !== "" ? "exit · " + view.service.effectiveActiveExit : "exits")
-      primary: !view.showingExits && view.service.effectiveActiveExit !== ""
-      tooltipText: view.showingExits ? "Show subscription groups" : "Switch default exit"
+      iconText: "⇄"
+      foreground: view.panel.exitsChipMode || view.service.effectiveActiveExit !== ""
+        ? view.theme.accent : view.theme.dim
+      hoverColor: view.theme.foreground
+      tooltipText: view.panel.exitsChipMode
+        ? "Show groups"
+        : (view.service.effectiveActiveExit !== "" ? "Exits · " + view.service.effectiveActiveExit : "Show exits")
       onClicked: {
-        view.panel.exitsChipMode = !view.showingExits
+        view.panel.exitsChipMode = !view.panel.exitsChipMode
+        if (!view.panel.exitsChipMode && view.exitFormOpen) view.closeExitForm()
         chipScroll.contentX = 0
       }
     }
+  }
+
+  Rectangle {
+    visible: view.panel.configsReady && view.panel.exitsChipMode && view.exitFormOpen
+    Layout.fillWidth: true
+    implicitHeight: exitFormColumn.implicitHeight + Style.space(16)
+    radius: view.theme.cardRadius
+    color: view.theme.fill
+    border.width: 1
+    border.color: view.theme.line
+
+    ColumnLayout {
+      id: exitFormColumn
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.margins: Style.space(8)
+      spacing: Style.space(6)
+
+      PanelField {
+        id: exitNameField
+        panel: view.panel
+        theme: view.theme
+        Layout.fillWidth: true
+        foreground: view.theme.foreground
+        placeholderText: "Exit name (e.g. Work)"
+        verticalPadding: Style.space(4)
+        onAccepted: view.saveExitForm()
+        onActiveFocusChanged: view.panel.fieldFocusChanged(exitNameField, activeFocus)
+        Keys.onEscapePressed: view.closeExitForm()
+      }
+
+      RowLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(6)
+
+        PanelText {
+          theme: view.theme
+          text: "Subscription"
+          color: view.theme.dim
+        }
+
+        Item { Layout.fillWidth: true }
+
+        Selector {
+          id: exitSubPicker
+          panel: view.panel
+          section: "exitSub"
+          pickerHost: exitPickerDock
+          placeholderText: "Filter subscriptions"
+          choices: view.service.subscriptions.map(function(s) {
+            return { value: s.name, label: s.name, description: s.active ? "active" : "" }
+          })
+          value: view.exitFormSub
+          onSelected: function(value) { view.selectExitSub(value) }
+        }
+      }
+
+      RowLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(6)
+
+        PanelText {
+          theme: view.theme
+          text: "Config"
+          color: view.theme.dim
+        }
+
+        Item { Layout.fillWidth: true }
+
+        PanelText {
+          theme: view.theme
+          visible: view.exitFormLoading
+          text: "loading…"
+          color: view.theme.faint
+        }
+
+        Selector {
+          id: exitConfigPicker
+          visible: !view.exitFormLoading
+          panel: view.panel
+          section: "exitConfig"
+          pickerHost: exitPickerDock
+          placeholderText: "Filter configs"
+          choices: view.exitFormConfigs.map(function(c) {
+            return { value: c.name, label: c.name, description: c.label }
+          })
+          value: view.exitFormConfig
+          onSelected: function(value) { view.exitFormConfig = value }
+        }
+      }
+
+      PanelText {
+        theme: view.theme
+        visible: view.exitFormError !== ""
+        Layout.fillWidth: true
+        text: "▲ " + view.exitFormError
+        color: view.theme.urgent
+        wrapMode: Text.WordWrap
+      }
+
+      RowLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(6)
+
+        SmallButton {
+          theme: view.theme
+          text: "save"
+          primary: true
+          enabled: view.service.ready && !view.service.busy
+            && exitNameField.text.trim() !== ""
+            && view.exitFormSub !== ""
+            && view.exitFormConfig !== ""
+          onClicked: view.saveExitForm()
+        }
+
+        SmallButton {
+          theme: view.theme
+          text: "cancel"
+          onClicked: view.closeExitForm()
+        }
+      }
+    }
+  }
+
+  ColumnLayout {
+    id: exitPickerDock
+    Layout.fillWidth: true
+    visible: exitSubPicker.picking || exitConfigPicker.picking
   }
 
   RowLayout {
