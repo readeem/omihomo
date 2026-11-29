@@ -40,6 +40,10 @@ run = ["go fix ./...", "gofmt -w ."]
 description = "Build the Arch package into dist/"
 run = "./tools/build-package"
 
+[tasks.install]
+description = "Build and install the checkout's Arch package, then reload the Omarchy widget"
+run = "./tools/build-package --install"
+
 [tasks.release]
 description = "Set the version, tag it on next and push both, e.g. mise run release 1.2.3"
 usage = 'arg "<version>"'

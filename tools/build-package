@@ -2,6 +2,10 @@
 set -euo pipefail
 umask 077
 
+[[ $# -eq 0 || ( $# -eq 1 && $1 == --install ) ]] || {
+  printf 'Usage: %s [--install]\n' "$0" >&2
+  exit 2
+}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 for tool in go makepkg jq zstd fakeroot; do
@@ -15,23 +19,37 @@ work=$(mktemp -d "$root/dist/.package-XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/$name" "$work/build"
 tools/stage-release "$work/$name" "$work/vendor" "$version"
-install -m755 "$work/$name/omihomo-update" "dist/omihomo-update-$version-x86_64"
-(cd dist && sha256sum "omihomo-update-$version-x86_64" > "omihomo-update-$version-x86_64.sha256")
-tar --sort=name --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner \
-  -C "$work" -cf - "$name" | gzip -n > "dist/$name-x86_64.tar.gz"
-(cd dist && sha256sum "$name-x86_64.tar.gz" > "$name-x86_64.tar.gz.sha256")
-tar --sort=name --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner \
-  -C "$work" -cf - vendor | gzip -n > "dist/$name-vendor.tar.gz"
-(cd dist && sha256sum "$name-vendor.tar.gz" > "$name-vendor.tar.gz.sha256")
-checksum=$(cut -d' ' -f1 "dist/$name-x86_64.tar.gz.sha256")
-cp packaging/PKGBUILD packaging/omihomo.install "$work/build/"
-sed -i -e "s/^pkgver=.*/pkgver=$version/" -e "s/^sha256sums=.*/sha256sums=('$checksum')/" "$work/build/PKGBUILD"
-cp "dist/$name-x86_64.tar.gz" "$work/build/"
+archive=$name-x86_64.tar.gz
+package=$name-1-x86_64.pkg.tar.zst
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 export SOURCE_DATE_EPOCH
-(cd "$work/build" && makepkg --nodeps --noconfirm)
-cp "$work/build/omihomo-$version-1-x86_64.pkg.tar.zst" dist/
-(cd dist && sha256sum "omihomo-$version-1-x86_64.pkg.tar.zst" > "omihomo-$version-1-x86_64.pkg.tar.zst.sha256")
-printf '\nBuilt %s/dist/omihomo-%s-1-x86_64.pkg.tar.zst\n' "$root" "$version"
-printf 'Install and cut over after the current session: sudo pacman -U dist/omihomo-%s-1-x86_64.pkg.tar.zst\n' "$version"
+tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
+  -C "$work" -cf - "$name" | gzip -n > "$work/build/$archive"
+checksum=$(sha256sum "$work/build/$archive" | cut -d' ' -f1)
+cp packaging/PKGBUILD packaging/omihomo.install "$work/build/"
+sed -i -e "s/^pkgver=.*/pkgver=$version/" -e "s/^sha256sums=.*/sha256sums=('$checksum')/" "$work/build/PKGBUILD"
+(cd "$work/build" &&
+  BUILDDIR=$PWD SRCDEST=$PWD PKGDEST=$PWD PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
+
+if [[ ${1:-} == --install ]]; then
+  sudo /usr/bin/pacman -U -- "$work/build/$package"
+  if command -v omarchy >/dev/null; then
+    omarchy restart shell || {
+      printf 'Package installed. Run omarchy restart shell to refresh the widget.\n' >&2
+      exit 1
+    }
+  fi
+  exit
+fi
+
+cp "$work/build/$archive" "$work/build/$package" dist/
+install -m755 "$work/$name/omihomo-update" "dist/omihomo-update-$version-x86_64"
+tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
+  -C "$work" -cf - vendor | gzip -n > "dist/$name-vendor.tar.gz"
+(cd dist &&
+  for artifact in "$archive" "$package" "omihomo-update-$version-x86_64" "$name-vendor.tar.gz"; do
+    sha256sum "$artifact" > "$artifact.sha256"
+  done)
+printf '\nBuilt %s/dist/%s\n' "$root" "$package"
+printf 'Install and cut over after the current session: sudo pacman -U dist/%s\n' "$package"
 printf 'Then: sudo /usr/bin/omihomo claim && omarchy restart shell\n'
