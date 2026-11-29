@@ -34,6 +34,7 @@ sed -i -e "s/^pkgver=.*/pkgver=$version/" -e "s/^sha256sums=.*/sha256sums=('$che
 if [[ ${1:-} == --install ]]; then
   sudo /usr/bin/pacman -U -- "$work/build/$package"
   if command -v omarchy >/dev/null; then
+    tools/link-widget
     omarchy restart shell || {
       printf 'Package installed. Run omarchy restart shell to refresh the widget.\n' >&2
       exit 1
