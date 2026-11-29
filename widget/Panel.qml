@@ -21,6 +21,7 @@ Panel {
   property int cursor: 0
 
   property string browseGroup: ""
+  property bool exitsChipMode: false
   property bool filterOpen: false
   readonly property string configFilter: filterOpen ? configsView.filterField.text : ""
 
@@ -48,7 +49,9 @@ Panel {
     : rulesView.categorySelector.picking ? rulesView.categorySelector
     : rulesView.bulkSelector.picking ? rulesView.bulkSelector
     : rulesView.selector.picking ? rulesView.selector
-    : (settingsView.selector.picking ? settingsView.selector : null)
+    : settingsView.selector.picking ? settingsView.selector
+    : settingsView.exitSubSelector.picking ? settingsView.exitSubSelector
+    : (settingsView.exitConfigSelector.picking ? settingsView.exitConfigSelector : null)
 
   readonly property string subFormUrl: subscriptionsView.urlField.text.trim()
   readonly property string ruleFormValue: rulesView.valueField.text
@@ -129,7 +132,7 @@ Panel {
 
   readonly property var ruleTargets: {
     var targets = ruleType === "SUB-RULE"
-      ? omihomo.subRules.map(function(name) { return { value: name, label: name, description: "sub-rule" } }) : Model.ruleTargets(visibleGroups)
+      ? omihomo.subRules.map(function(name) { return { value: name, label: name, description: "sub-rule" } }) : Model.ruleTargets(visibleGroups, omihomo.exits)
     if (editingRule > 0 && savedRuleTarget !== "" && !targets.some(function(target) { return target.value === savedRuleTarget }))
       targets.push({ value: savedRuleTarget, label: savedRuleTarget, description: "unavailable in this subscription" })
     return targets

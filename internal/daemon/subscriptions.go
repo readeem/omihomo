@@ -253,7 +253,12 @@ func (d *server) addSubscription(ctx context.Context, url string) (any, *protoco
 		d.mu.Lock()
 		d.profile = dl.profile
 		d.mu.Unlock()
+	} else if d.exitUsedSub(sub.Name) && d.running() {
+		if err := d.reapply(ctx, settings, prev); err != nil {
+			d.log.Warn("reapply exits after subscription add", "subscription", sub.Name, "err", err.Message)
+		}
 	}
+	d.refreshExitStatus()
 	d.log.Info("subscription added", "subscription", sub.Name, "active", activate)
 	d.publish(ctx)
 	return describe(sub, activate), nil
@@ -398,6 +403,10 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 		d.mu.Lock()
 		d.profile = dl.profile
 		d.mu.Unlock()
+	} else if d.exitUsedSub(sub.Name) && d.running() {
+		if err := d.reapply(ctx, settings, prev); err != nil {
+			d.log.Warn("reapply exits after subscription refresh", "subscription", sub.Name, "err", err.Message)
+		}
 	}
 	usage := profile.ReadUsage(dl.header)
 	if err := d.updateSub(id, func(s *state.Subscription) {
@@ -408,6 +417,7 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 	}); err != nil {
 		return nil, err
 	}
+	d.refreshExitStatus()
 	d.log.Info("subscription refreshed", "subscription", sub.Name)
 	d.publish(ctx)
 	return describe(sub, active), nil
@@ -489,6 +499,7 @@ func (d *server) activateSubscription(ctx context.Context, name string) (any, *p
 		d.detail = ""
 	}
 	d.mu.Unlock()
+	d.refreshExitStatus()
 	d.log.Info("subscription activated", "subscription", sub.Name)
 	d.publish(ctx)
 	return d.status(), nil
@@ -523,6 +534,15 @@ func (d *server) removeSubscription(ctx context.Context, name string) (any, *pro
 	if err := d.store.RemoveSnapshot(sub.ID); err != nil {
 		d.log.Warn("remove a subscription's content", "subscription", sub.Name, "err", err)
 	}
+	if !active && d.exitUsedSub(sub.Name) && d.running() {
+		d.mu.Lock()
+		s, p := d.settings, d.profile
+		d.mu.Unlock()
+		if err := d.reapply(ctx, s, p); err != nil {
+			d.log.Warn("reapply exits after subscription removal", "subscription", sub.Name, "err", err.Message)
+		}
+	}
+	d.refreshExitStatus()
 	d.log.Info("subscription removed", "subscription", sub.Name)
 	d.publish(ctx)
 	return protocol.Empty{}, nil
@@ -601,8 +621,9 @@ func installGeodata(c core.Core, f core.GeodataFile, tmp string, p core.Profile)
 // current when it began.
 func (d *server) refreshGeodata(ctx context.Context) {
 	d.mu.Lock()
-	p := d.runConfig(d.settings, d.profile).Profile
+	s, p := d.settings, d.profile
 	d.mu.Unlock()
+	p = d.runConfig(s, p).Profile
 	for _, f := range d.core.Geodata(p) {
 		info, err := os.Stat(f.Path)
 		if err != nil || d.cfg.now().Sub(info.ModTime()) < geodataAge {
@@ -612,8 +633,9 @@ func (d *server) refreshGeodata(ctx context.Context) {
 		if err == nil {
 			d.opMu.Lock()
 			d.mu.Lock()
-			current := d.runConfig(d.settings, d.profile).Profile
+			cs, cp := d.settings, d.profile
 			d.mu.Unlock()
+			current := d.runConfig(cs, cp).Profile
 			err = installGeodata(d.core, f, tmp, current)
 			d.opMu.Unlock()
 			os.Remove(tmp)

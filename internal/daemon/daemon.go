@@ -166,8 +166,9 @@ type server struct {
 	settings  state.Settings
 	subs      state.Subscriptions
 	// profile is the active subscription's, built from its snapshot.
-	profile  core.Profile
-	sessions map[*session]struct{}
+	profile    core.Profile
+	exitStatus []protocol.ExitStatus
+	sessions   map[*session]struct{}
 	// restorePending is set while the proxy should be on, as it was before
 	// the daemon restarted, but has not come up yet.
 	restorePending bool
@@ -251,6 +252,7 @@ func New(c core.Core, opts ...ConfigOpt) (Daemon, error) {
 		}
 		d.profile = p
 	}
+	d.refreshExitStatus()
 	return d, nil
 }
 

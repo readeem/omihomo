@@ -160,15 +160,39 @@ func compileRules(entries []protocol.RuleEntry, p core.Profile) ([]core.Rule, []
 }
 
 func (d *server) runConfig(s state.Settings, p core.Profile) core.Config {
+	d.mu.Lock()
+	subs := slices.Clone(d.subs.List)
+	activeName := ""
+	if sub := d.activeSub(); sub != nil {
+		activeName = sub.Name
+	}
+	d.mu.Unlock()
+
+	primary := core.PrimaryGroup(p.Groups, s.PrimaryGroup)
+	p, activeExit, _ := applyExits(s, activeName, p, subs, d.loadProfile)
 	rules, _ := compileRules(s.Rules, p)
 	if !s.SubscriptionRulesDisabled {
-		rules = append(rules, p.Rules...)
+		rules = append(rules, rewriteSubscriptionRules(p.Rules, primary, activeExit)...)
 	}
 	p.Rules = rules
 	return core.Config{
 		Core: d.preferredCore(s.Core),
 		Mode: s.Mode, TUN: s.TUN, TUNRedirect: s.TUNRedirect, Tailscale: s.Tailscale,
 		TailnetProxy: s.TailnetProxy, OmihomoRulesDisabled: s.OmihomoRulesDisabled,
-		PrimaryGroup: s.PrimaryGroup, DNSDestination: resolve(p, s.DNSDestination), TUNBypass: bypass(s), Profile: p,
+		PrimaryGroup: s.PrimaryGroup, ActiveExit: activeExit,
+		DNSDestination: resolve(p, s.DNSDestination), TUNBypass: bypass(s), Profile: p,
 	}
+}
+
+func rewriteSubscriptionRules(rules []core.Rule, primary, activeExit string) []core.Rule {
+	if activeExit == "" || primary == "" {
+		return rules
+	}
+	out := slices.Clone(rules)
+	for i := range out {
+		if out[i].Type != "SUB-RULE" && (out[i].Target == primary || out[i].Target == "GLOBAL") {
+			out[i].Target = activeExit
+		}
+	}
+	return out
 }

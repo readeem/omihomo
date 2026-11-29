@@ -76,11 +76,11 @@ func TestPrimaryGroupBacksGlobal(t *testing.T) {
 	for _, tc := range []struct{ want, got string }{
 		{"", "Proxy"}, {"Other", "Other"}, {"Auto", "Auto"}, {"Gone", "Proxy"},
 	} {
-		if got := primaryGroup(groups, tc.want); got != tc.got {
+		if got := core.PrimaryGroup(groups, tc.want); got != tc.got {
 			t.Errorf("primary %q = %q, want %q", tc.want, got, tc.got)
 		}
 	}
-	if got := primaryGroup(groups[:1], ""); got != "Auto" {
+	if got := core.PrimaryGroup(groups[:1], ""); got != "Auto" {
 		t.Errorf("without a select group = %q, want the first group", got)
 	}
 

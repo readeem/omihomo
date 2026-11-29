@@ -680,3 +680,52 @@ func TestCategoriesAreCreatedWithRulesAndRemovedWhenEmpty(t *testing.T) {
 		t.Fatalf("a refused rule left a category: %+v", listed)
 	}
 }
+
+func TestExitCommandsManageExitsAndRules(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/entry":
+			w.Header().Set("Content-Disposition", `attachment; filename="EntrySub"`)
+			w.Write([]byte("proxies:\n  - {name: Entry-A, type: socks5, server: 198.51.100.1, port: 1080}\nproxy-groups:\n  - {name: Proxy, type: select, proxies: [Entry-A]}\nrules:\n  - MATCH,Proxy\n"))
+		case "/exit":
+			w.Header().Set("Content-Disposition", `attachment; filename="ExitSub"`)
+			w.Write([]byte("proxies:\n  - {name: Static-NL, type: vless, server: 203.0.113.10, port: 443, uuid: 92d696db-0166-464e-91bb-b65f72b3d665}\nproxy-groups:\n  - {name: VPS, type: select, proxies: [Static-NL]}\nrules:\n  - MATCH,VPS\n"))
+		}
+	}))
+	defer srv.Close()
+
+	serve(t, os.Getuid(), daemon.WithTransport(srv.Client().Transport))
+	if code, _, stderr := run(t, srv.URL+"/entry\n", "sub", "add"); code != cli.ExitOK {
+		t.Fatalf("sub add entry: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, srv.URL+"/exit\n", "sub", "add"); code != cli.ExitOK {
+		t.Fatalf("sub add exit: %d %s", code, stderr)
+	}
+	if code, out, stderr := run(t, "", "sub", "configs", "ExitSub"); code != cli.ExitOK || !strings.Contains(out, `"Static-NL"`) || !strings.Contains(out, `"vless"`) {
+		t.Fatalf("sub configs: %d %s %s", code, out, stderr)
+	}
+	if code, _, stderr := run(t, "", "start"); code != cli.ExitOK {
+		t.Fatalf("start: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, "", "exit", "add", "Work", "ExitSub", "Static-NL"); code != cli.ExitOK {
+		t.Fatalf("exit add: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, "", "exit", "use", "Work"); code != cli.ExitOK {
+		t.Fatalf("exit use: %d %s", code, stderr)
+	}
+	if code, out, stderr := run(t, "", "exit", "list"); code != cli.ExitOK || !strings.Contains(out, `"active_exit":"Work"`) || !strings.Contains(out, `"exit_fail_closed":true`) {
+		t.Fatalf("exit list: %d %s %s", code, out, stderr)
+	}
+	if code, _, stderr := run(t, "", "rule", "add", "DOMAIN-SUFFIX", "bank.test", "Work"); code != cli.ExitOK {
+		t.Fatalf("rule add targeting exit: %d %s", code, stderr)
+	}
+	if code, out, stderr := run(t, "", "set", "exit-fail-closed", "off"); code != cli.ExitOK || !strings.Contains(out, `"exit_fail_closed":false`) {
+		t.Fatalf("set exit-fail-closed off: %d %s %s", code, out, stderr)
+	}
+	if code, out, stderr := run(t, "", "exit", "use", "none"); code != cli.ExitOK || strings.Contains(out, `"active_exit":"Work"`) {
+		t.Fatalf("exit use none: %d %s %s", code, out, stderr)
+	}
+	if code, _, stderr := run(t, "", "exit", "remove", "Work"); code != cli.ExitOK {
+		t.Fatalf("exit remove: %d %s", code, stderr)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 
 	"github.com/readeem/omihomo/internal/protocol"
 )
@@ -34,6 +35,8 @@ type Config struct {
 	// If all groups are hidden, they remain eligible. The chosen group is
 	// always visible for control.
 	PrimaryGroup string
+	// ActiveExit routes GLOBAL through the named exit instead of PrimaryGroup.
+	ActiveExit string
 	// Empty follows GLOBAL; an unavailable explicit destination rejects the config.
 	DNSDestination string
 	// TUNBypass is the address space TUN routes around.
@@ -88,6 +91,36 @@ type Group struct {
 	Type    string
 	Members []string
 	Options map[string]any
+}
+
+// PrimaryGroup returns the group whose selection is the current config.
+// Visible groups take precedence unless want explicitly names a hidden one.
+func PrimaryGroup(groups []Group, want string) string {
+	var nonGlobal []Group
+	for _, g := range groups {
+		if g.Name != "GLOBAL" {
+			nonGlobal = append(nonGlobal, g)
+		}
+	}
+	if want != "" && slices.ContainsFunc(nonGlobal, func(g Group) bool { return g.Name == want }) {
+		return want
+	}
+	visible := slices.DeleteFunc(slices.Clone(nonGlobal), func(g Group) bool {
+		hidden, _ := g.Options["hidden"].(bool)
+		return hidden
+	})
+	if len(visible) > 0 {
+		nonGlobal = visible
+	}
+	for _, g := range nonGlobal {
+		if g.Type == "select" {
+			return g.Name
+		}
+	}
+	if len(nonGlobal) > 0 {
+		return nonGlobal[0].Name
+	}
+	return ""
 }
 
 // Rule matches traffic and sends it to Target, a group, a proxy, DIRECT or

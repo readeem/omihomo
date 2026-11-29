@@ -58,19 +58,81 @@ ColumnLayout {
     wrapMode: Text.WordWrap
   }
 
-  Flow {
+  readonly property bool showingExits: view.panel.exitsChipMode && view.service.exits.length > 0
+
+  RowLayout {
     visible: view.panel.configsReady
     Layout.fillWidth: true
     spacing: Style.space(6)
 
-    Repeater {
-      model: view.panel.configsReady ? view.panel.visibleGroups : []
-      GroupChip {
-        required property var modelData
-        required property int index
-        panel: view.panel
-        group: modelData
-        rowIndex: index
+    Flickable {
+      id: chipScroll
+      Layout.fillWidth: true
+      implicitHeight: chipsRow.implicitHeight
+      Layout.preferredHeight: chipsRow.implicitHeight
+      contentWidth: chipsRow.implicitWidth
+      contentHeight: chipsRow.implicitHeight
+      flickableDirection: Flickable.HorizontalFlick
+      boundsBehavior: Flickable.StopAtBounds
+      clip: true
+      interactive: contentWidth > width
+
+      WheelHandler {
+        enabled: chipScroll.contentWidth > chipScroll.width
+        onWheel: function(event) {
+          var delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+            ? event.angleDelta.x : event.angleDelta.y
+          var maxX = Math.max(0, chipScroll.contentWidth - chipScroll.width)
+          chipScroll.contentX = Math.max(0, Math.min(maxX, chipScroll.contentX - delta / 2))
+          event.accepted = true
+        }
+      }
+
+      Row {
+        id: chipsRow
+        spacing: Style.space(6)
+
+        Repeater {
+          model: view.panel.configsReady && !view.showingExits ? view.panel.visibleGroups : []
+          GroupChip {
+            required property var modelData
+            required property int index
+            panel: view.panel
+            group: modelData
+            rowIndex: index
+          }
+        }
+
+        ExitChip {
+          visible: view.panel.configsReady && view.showingExits
+          panel: view.panel
+          exitEntry: null
+          rowIndex: 0
+        }
+
+        Repeater {
+          model: view.panel.configsReady && view.showingExits ? view.service.exits : []
+          ExitChip {
+            required property var modelData
+            required property int index
+            panel: view.panel
+            exitEntry: modelData
+            rowIndex: index + 1
+          }
+        }
+      }
+    }
+
+    SmallButton {
+      theme: view.theme
+      visible: view.service.exits.length > 0
+      Layout.alignment: Qt.AlignVCenter
+      text: view.showingExits ? "groups" : (view.service.effectiveActiveExit !== "" ? "exit · " + view.service.effectiveActiveExit : "exits")
+      primary: !view.showingExits && view.service.effectiveActiveExit !== ""
+      tooltipText: view.showingExits ? "Show subscription groups" : "Switch default exit"
+      onClicked: {
+        view.panel.exitsChipMode = !view.showingExits
+        chipScroll.contentX = 0
       }
     }
   }

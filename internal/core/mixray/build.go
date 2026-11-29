@@ -159,10 +159,14 @@ func rawConfig(cfg core.Config) (*config.RawConfig, []protocol.Rule, error) {
 			groups = append(groups, g)
 		}
 	}
-	primary := primaryGroup(groups, cfg.PrimaryGroup)
-	if primary != "" {
+	primary := core.PrimaryGroup(groups, cfg.PrimaryGroup)
+	globalTarget := primary
+	if cfg.ActiveExit != "" {
+		globalTarget = cfg.ActiveExit
+	}
+	if globalTarget != "" {
 		raw.ProxyGroup = append(raw.ProxyGroup, map[string]any{
-			"name": globalGroup, "type": "select", "proxies": []any{primary},
+			"name": globalGroup, "type": "select", "proxies": []any{globalTarget},
 		})
 	}
 	for _, g := range groups {
@@ -267,29 +271,6 @@ func checkGroupNumbers(g core.Group) error {
 		}
 	}
 	return nil
-}
-
-// Visible groups take precedence unless the owner explicitly chooses a hidden one.
-func primaryGroup(groups []core.Group, want string) string {
-	if want != "" && slices.ContainsFunc(groups, func(g core.Group) bool { return g.Name == want }) {
-		return want
-	}
-	visible := slices.DeleteFunc(slices.Clone(groups), func(g core.Group) bool {
-		hidden, _ := g.Options["hidden"].(bool)
-		return hidden
-	})
-	if len(visible) > 0 {
-		groups = visible
-	}
-	for _, g := range groups {
-		if g.Type == "select" {
-			return g.Name
-		}
-	}
-	if len(groups) > 0 {
-		return groups[0].Name
-	}
-	return ""
 }
 
 // withOmihomoRules puts the integrations' rules after the owner's leading

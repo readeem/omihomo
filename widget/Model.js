@@ -71,9 +71,59 @@ function defaultStatus() {
     tailscalePresent: false,
     tailnetProxy: false,
     subscriptionUpdates: true,
+    exits: [],
+    activeExit: "",
+    exitFailClosed: true,
     startedMs: 0,
     tunBypass: []
   }
+}
+
+function readExits(list) {
+  if (!Array.isArray(list)) return []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var entry = list[i]
+    if (!entry || text(entry.name) === "") continue
+    out.push({
+      name: text(entry.name),
+      subscription: text(entry.subscription),
+      config: text(entry.config),
+      available: entry.available === true,
+      failClosed: entry.fail_closed === true,
+      error: text(entry.error)
+    })
+  }
+  return out
+}
+
+function protocolLabel(type) {
+  var t = text(type)
+  switch (t) {
+  case "ss": return "Shadowsocks"
+  case "ssr": return "SSR"
+  case "vless": case "vmess": case "tuic": case "http": case "ssh": case "socks5":
+    return t.toUpperCase()
+  case "url-test": return "URL Test"
+  case "load-balance": return "Load Balance"
+  case "reject-drop": return "Reject Drop"
+  case "wireguard": return "WireGuard"
+  case "anytls": return "AnyTLS"
+  default: return t === "" ? "" : t.charAt(0).toUpperCase() + t.slice(1)
+  }
+}
+
+function readSubscriptionConfigs(data) {
+  var list = data && typeof data === "object" ? data.configs : null
+  if (!Array.isArray(list)) return []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var entry = list[i]
+    if (!entry || text(entry.name) === "") continue
+    var type = text(entry.type)
+    out.push({ name: text(entry.name), type: type, label: protocolLabel(type) })
+  }
+  return out
 }
 
 function readStatus(data) {
@@ -95,6 +145,9 @@ function readStatus(data) {
     tailscalePresent: data.tailscale_present === true,
     tailnetProxy: data.tailnet_proxy === true,
     subscriptionUpdates: data.subscription_updates !== false,
+    exits: readExits(data.exits),
+    activeExit: text(data.active_exit),
+    exitFailClosed: data.exit_fail_closed !== false,
     startedMs: number(data.started_at, 0),
     tunBypass: Array.isArray(data.tun_bypass)
       ? data.tun_bypass.filter(function(cidr) { return typeof cidr === "string" }) : []
@@ -333,7 +386,7 @@ function readGroup(entry) {
 // Everything a rule can send traffic to, as dropdown options: the built-ins,
 // then the groups, then every config the groups list, once each. A name with a
 // comma cannot be written into a rule, so it is left out.
-function ruleTargets(groups) {
+function ruleTargets(groups, exits) {
   var out = [{ value: "DIRECT", label: "DIRECT", description: "built-in" },
     { value: "REJECT", label: "REJECT", description: "built-in" }]
   var seen = new Set(["DIRECT", "REJECT"])
@@ -343,6 +396,12 @@ function ruleTargets(groups) {
     seen.add(name)
     out.push({ value: name, label: name, description: description })
   }
+  var exitList = Array.isArray(exits) ? exits : []
+  for (i = 0; i < exitList.length; i++) {
+    var ex = exitList[i]
+    var desc = ex.available ? "exit" : (ex.failClosed ? "exit · fail-closed" : "exit · unavailable")
+    add(text(ex.name), desc)
+  }
   for (i = 0; i < groups.length; i++) add(text(groups[i].name), "group")
   for (i = 0; i < groups.length; i++) {
     var all = groups[i].all || []
@@ -351,13 +410,17 @@ function ruleTargets(groups) {
   return out
 }
 
-function dnsDestinations(groups, configured) {
+function dnsDestinations(groups, configured, exits) {
   var out = [{ value: "", label: "Follow primary group" }]
   var seen = new Set(["", "GLOBAL", "DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE"])
   function add(name) {
     if (seen.has(name)) return
     seen.add(name)
     out.push({ value: name, label: name })
+  }
+  var exitList = Array.isArray(exits) ? exits : []
+  for (var e = 0; e < exitList.length; e++) {
+    if (exitList[e].available || exitList[e].failClosed) add(text(exitList[e].name))
   }
   for (var i = 0; i < groups.length; i++) {
     if (!isSystemGroup(groups[i])) add(text(groups[i].name))

@@ -15,7 +15,7 @@ const (
 	// Version is bumped on any change an older peer would misread. A client
 	// that gets a different version from Hello must not send requests; the
 	// widget offers the update that moves both.
-	Version = 10
+	Version = 11
 
 	// MaxLine bounds one message in either direction, newline excluded.
 	MaxLine = 1 << 20
@@ -118,21 +118,22 @@ const (
 
 	OpApply = "settings.apply" // ApplyArgs -> Status
 
-	OpSubscriptions      = "subscriptions.list"     // nil -> SubscriptionList
-	OpSubscriptionAdd    = "subscriptions.add"      // SubscriptionURLArgs -> Subscription
-	OpSubscriptionUpdate = "subscriptions.update"   // NameArgs -> Subscription
-	OpSubscriptionUse    = "subscriptions.activate" // NameArgs -> Status
-	OpSubscriptionRemove = "subscriptions.remove"   // NameArgs -> Empty
-	OpRules              = "rules.list"             // nil -> RuleList
-	OpGroups             = "groups.list"            // nil -> GroupList
-	OpSelect             = "groups.select"          // SelectArgs -> Group
-	OpProbeCancel        = "probe.cancel"           // ProbeCancelArgs -> Empty
-	OpDelayTest          = "delay.test"             // DelayArgs -> DelayResult
-	OpConnectionHistory  = "connections.history"    // ConnectionHistoryArgs -> ConnectionHistory
-	OpClearConnectionLog = "connections.clear"      // nil -> Empty
-	OpConnections        = "connections.list"       // nil -> Connections
-	OpCloseConnections   = "connections.close"      // CloseArgs -> Empty
-	OpEgress             = "egress.check"           // EgressArgs -> Egress
+	OpSubscriptions       = "subscriptions.list"     // nil -> SubscriptionList
+	OpSubscriptionConfigs = "subscriptions.configs"  // NameArgs -> SubscriptionConfigList
+	OpSubscriptionAdd     = "subscriptions.add"      // SubscriptionURLArgs -> Subscription
+	OpSubscriptionUpdate  = "subscriptions.update"   // NameArgs -> Subscription
+	OpSubscriptionUse     = "subscriptions.activate" // NameArgs -> Status
+	OpSubscriptionRemove  = "subscriptions.remove"   // NameArgs -> Empty
+	OpRules               = "rules.list"             // nil -> RuleList
+	OpGroups              = "groups.list"            // nil -> GroupList
+	OpSelect              = "groups.select"          // SelectArgs -> Group
+	OpProbeCancel         = "probe.cancel"           // ProbeCancelArgs -> Empty
+	OpDelayTest           = "delay.test"             // DelayArgs -> DelayResult
+	OpConnectionHistory   = "connections.history"    // ConnectionHistoryArgs -> ConnectionHistory
+	OpClearConnectionLog  = "connections.clear"      // nil -> Empty
+	OpConnections         = "connections.list"       // nil -> Connections
+	OpCloseConnections    = "connections.close"      // CloseArgs -> Empty
+	OpEgress              = "egress.check"           // EgressArgs -> Egress
 )
 
 // Streams a client can subscribe to. Subscribing to a state stream (status,
@@ -192,15 +193,18 @@ type Status struct {
 	ActiveSubscription string     `json:"active_subscription"`
 	// PrimaryGroup is the group whose selection is "the current proxy".
 	// Empty means the first selectable group.
-	PrimaryGroup        string `json:"primary_group"`
-	DNSDestination      string `json:"dns_destination"`
-	Mode                Mode   `json:"mode"`
-	TUN                 bool   `json:"tun"`
-	TUNRedirect         bool   `json:"tun_redirect"`
-	Tailscale           bool   `json:"tailscale"`
-	TailscalePresent    bool   `json:"tailscale_present"`
-	TailnetProxy        bool   `json:"tailnet_proxy"`
-	SubscriptionUpdates bool   `json:"subscription_updates"`
+	PrimaryGroup        string       `json:"primary_group"`
+	DNSDestination      string       `json:"dns_destination"`
+	Mode                Mode         `json:"mode"`
+	TUN                 bool         `json:"tun"`
+	TUNRedirect         bool         `json:"tun_redirect"`
+	Tailscale           bool         `json:"tailscale"`
+	TailscalePresent    bool         `json:"tailscale_present"`
+	TailnetProxy        bool         `json:"tailnet_proxy"`
+	SubscriptionUpdates bool         `json:"subscription_updates"`
+	Exits               []ExitStatus `json:"exits,omitempty"`
+	ActiveExit          string       `json:"active_exit,omitzero"`
+	ExitFailClosed      bool         `json:"exit_fail_closed"`
 	// StartedAt is unix milliseconds of the current run, 0 when stopped. A
 	// new value means a new runtime: anything read from the old one is stale.
 	StartedAt int64 `json:"started_at"`
@@ -231,6 +235,36 @@ type Settings struct {
 	PrimaryGroup string `json:"primary_group,omitzero"`
 	// Empty follows the primary group. An explicit destination must exist; it never falls back.
 	DNSDestination string `json:"dns_destination,omitzero"`
+	Exits          []Exit `json:"exits,omitempty"`
+	ActiveExit     string `json:"active_exit,omitzero"`
+	ExitFailOpen   bool   `json:"exit_fail_open,omitzero"`
+}
+
+// Exit routes traffic through the active subscription's primary group to a
+// pinned config from any saved subscription.
+type Exit struct {
+	Name         string `json:"name"`
+	Subscription string `json:"subscription"`
+	Config       string `json:"config"`
+}
+
+// ExitStatus reports one configured exit's runtime availability.
+type ExitStatus struct {
+	Name         string `json:"name"`
+	Subscription string `json:"subscription"`
+	Config       string `json:"config"`
+	Available    bool   `json:"available"`
+	FailClosed   bool   `json:"fail_closed,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
+type SubscriptionConfig struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type SubscriptionConfigList struct {
+	Configs []SubscriptionConfig `json:"configs"`
 }
 
 // RuleEntry contains either a rule or a category, never both. Categories may

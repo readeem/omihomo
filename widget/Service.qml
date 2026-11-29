@@ -22,7 +22,7 @@ Item {
 
   // The protocol this widget speaks. A daemon that greets with another one is
   // never sent a request.
-  readonly property int protocolVersion: 10
+  readonly property int protocolVersion: 11
 
   // "connecting" until the daemon greets this panel, then "ready". The rest
   // are why there is nothing to talk to:
@@ -55,6 +55,9 @@ Item {
   property bool tailscalePresent: false
   property bool tailnetProxy: false
   property bool subscriptionUpdates: true
+  property var exits: []
+  property string activeExit: ""
+  property bool exitFailClosed: true
   property double startedMs: 0
   // What the rule tester needs to know about TUN routing.
   property var routing: ({})
@@ -69,6 +72,8 @@ Item {
   property int _desiredTailscaleEnabled: -1
   property int _desiredTailnetProxy: -1
   property int _desiredSubscriptionUpdates: -1
+  property int _desiredExitFailClosed: -1
+  property var _desiredActiveExit: null
   property string _desiredMode: ""
   property var _desiredDNSDestination: null
 
@@ -88,6 +93,9 @@ Item {
     ? tailnetProxy : _desiredTailnetProxy === 1
   readonly property bool subscriptionUpdatesActive: _desiredSubscriptionUpdates === -1
     ? subscriptionUpdates : _desiredSubscriptionUpdates === 1
+  readonly property bool exitFailClosedActive: _desiredExitFailClosed === -1
+    ? exitFailClosed : _desiredExitFailClosed === 1
+  readonly property string effectiveActiveExit: _desiredActiveExit === null ? activeExit : _desiredActiveExit
   readonly property string effectiveDNSDestination: _desiredDNSDestination === null ? dnsDestination : _desiredDNSDestination
   readonly property string effectiveMode: _desiredMode !== "" ? _desiredMode : mode
   // Whether live state — groups, traffic, connections — can be read now.
@@ -492,6 +500,7 @@ Item {
     var status = Model.readStatus(data)
     var previousRuntime = runtimeKey
     var previousPrimaryGroup = configuredPrimaryGroup
+    var previousActiveExit = activeExit
     var wasRunning = coreRunning
     coreName = status.coreName
     coreChoices = status.coreChoices
@@ -507,6 +516,9 @@ Item {
     tailscalePresent = status.tailscalePresent
     tailnetProxy = status.tailnetProxy
     subscriptionUpdates = status.subscriptionUpdates
+    exits = status.exits
+    activeExit = status.activeExit
+    exitFailClosed = status.exitFailClosed
     startedMs = status.startedMs
     routing = Model.statusRouting(status)
     _statusKnown = true
@@ -522,15 +534,19 @@ Item {
       _desiredTailnetProxy = -1
     if (_desiredSubscriptionUpdates !== -1 && subscriptionUpdates === (_desiredSubscriptionUpdates === 1))
       _desiredSubscriptionUpdates = -1
+    if (_desiredExitFailClosed !== -1 && exitFailClosed === (_desiredExitFailClosed === 1))
+      _desiredExitFailClosed = -1
+    if (_desiredActiveExit !== null && activeExit === _desiredActiveExit) _desiredActiveExit = null
     if (_desiredMode !== "" && mode === _desiredMode) _desiredMode = ""
     // A proxy that is starting keeps its last start time, so a hiccup keeps the
     // last snapshot on screen. A stop, restart, or another subscription is a
     // different runtime and starts from nothing.
     var runtimeChanged = runtimeKey !== previousRuntime
     var primaryChanged = configuredPrimaryGroup !== previousPrimaryGroup
+    var exitChanged = activeExit !== previousActiveExit
     if (runtimeChanged) forgetRuntime()
     if (!coreRunning) openConnections = []
-    if (runtimeChanged || primaryChanged || !coreRunning) {
+    if (runtimeChanged || primaryChanged || exitChanged || !coreRunning) {
       if (_manualTrace || !coreRunning) cancelDelayTest()
       cancelTrace()
       clearTrace()
@@ -540,7 +556,7 @@ Item {
       uploadRate = 0
       trafficHistory = []
     }
-    if (panelOpen && apiReady && (!wasRunning || runtimeChanged || primaryChanged)) refreshTrace()
+    if (panelOpen && apiReady && (!wasRunning || runtimeChanged || primaryChanged || exitChanged)) refreshTrace()
   }
 
   function clearTrace() {
@@ -578,6 +594,9 @@ Item {
     tailscalePresent = false
     tailnetProxy = false
     subscriptionUpdates = true
+    exits = []
+    activeExit = ""
+    exitFailClosed = true
     startedMs = 0
     routing = ({})
     subscriptions = []
@@ -596,6 +615,8 @@ Item {
     _desiredTailscaleEnabled = -1
     _desiredTailnetProxy = -1
     _desiredSubscriptionUpdates = -1
+    _desiredExitFailClosed = -1
+    _desiredActiveExit = null
     _desiredMode = ""
     _desiredDNSDestination = null
   }
@@ -790,7 +811,7 @@ Item {
     if (desired !== "") root[desired] = pending
     reportDone(message || "")
     var key = Object.keys(args)[0]
-    var names = { primary_group: "group", dns_destination: "dns-destination", tun_redirect: "tun-redirect", tailnet_proxy: "tailnet-proxy", subscription_updates: "subscription-updates" }
+    var names = { primary_group: "group", dns_destination: "dns-destination", tun_redirect: "tun-redirect", tailnet_proxy: "tailnet-proxy", subscription_updates: "subscription-updates", exit_fail_closed: "exit-fail-closed" }
     var value = typeof args[key] === "boolean" ? (args[key] ? "on" : "off") : args[key]
     _settingsCall = edit(["set", names[key] || key, "--", value], function(result, error) {
       root._settingsCall = 0
@@ -850,6 +871,70 @@ Item {
   function setPrimaryGroup(name) {
     if (!streamsReady(["groups"]) || name === "") return
     changeSetting({ primary_group: name }, "", 0, "", "configs")
+  }
+
+  function toggleExitFailClosed() {
+    var desired = exitFailClosedActive ? 0 : 1
+    changeSetting({ exit_fail_closed: desired === 1 }, "_desiredExitFailClosed", desired)
+  }
+
+  function setActiveExit(name) {
+    if (!streamsReady(["status"]) || _settingsCall !== 0 || _ruleCall !== 0 || pendingCore !== "") return false
+    var target = name || ""
+    if (target === effectiveActiveExit) return false
+    _desiredActiveExit = target
+    reportDone(target === "" ? "Clearing active exit…" : "Routing through " + target + "…")
+    _settingsCall = edit(["exit", "use", "--", target === "" ? "none" : target], function(result, error) {
+      root._settingsCall = 0
+      root._desiredActiveExit = null
+      if (error) return root.reportError(error, "configs")
+      root.reportDone("")
+    })
+    if (_settingsCall !== 0) return true
+    _desiredActiveExit = null
+    actionStatus = ""
+    return false
+  }
+
+  function addExit(name, subscription, config, done) {
+    if (!streamsReady(["status"]) || _settingsCall !== 0 || _ruleCall !== 0 || pendingCore !== "") return false
+    reportDone("Adding exit " + name + "…")
+    _settingsCall = edit(["exit", "add", "--", name, subscription, config], function(result, error) {
+      root._settingsCall = 0
+      if (error) {
+        root.reportError(error, "settings")
+        if (done) done(false)
+        return
+      }
+      root.reportDone("")
+      if (done) done(true)
+    })
+    return _settingsCall !== 0
+  }
+
+  function removeExit(name) {
+    if (!streamsReady(["status"]) || _settingsCall !== 0 || _ruleCall !== 0 || pendingCore !== "") return false
+    reportDone("Removing exit " + name + "…")
+    _settingsCall = edit(["exit", "remove", "--", name], function(result, error) {
+      root._settingsCall = 0
+      if (error) return root.reportError(error, "settings")
+      root.reportDone("")
+    })
+    return _settingsCall !== 0
+  }
+
+  function loadSubscriptionConfigs(subscription, done) {
+    if (!ready || !subscription) {
+      if (done) done([], null)
+      return 0
+    }
+    return call("subscriptions.configs", { name: subscription }, function(result, error) {
+      if (error) {
+        if (done) done([], error)
+        return
+      }
+      if (done) done(Model.readSubscriptionConfigs(result), null)
+    })
   }
 
   // Returns whether the write started; the form waits for `ruleAdded`.

@@ -189,6 +189,7 @@ func (a *app) root() *ffcli.Command {
 		a.setCommand(),
 		a.applyCommand(),
 		a.subCommand(),
+		a.exitCommand(),
 		a.downloadCommand(),
 		a.ruleCommand(),
 		a.groupCommand(),
@@ -345,6 +346,16 @@ func (a *app) setCommand() *ffcli.Command {
 			func(s *protocol.Settings) *bool { return &s.Tailscale }),
 		toggle("tailnet-proxy", "send the tailnet to the proxy server",
 			func(s *protocol.Settings) *bool { return &s.TailnetProxy }),
+		setting("exit-fail-closed", "<on|off>", "reject traffic when a configured exit is unavailable",
+			func(v string) (change, error) {
+				if v != "on" && v != "off" {
+					return nil, fmt.Errorf("set exit-fail-closed takes on or off")
+				}
+				return func(_ context.Context, _ *client.Client, s *protocol.ApplyArgs) error {
+					s.Settings.ExitFailOpen = v == "off"
+					return nil
+				}, nil
+			}),
 	)
 }
 
@@ -361,6 +372,9 @@ func checkName(ctx context.Context, c *client.Client, name string, groupOnly boo
 		return err
 	}
 	if status.State != protocol.StateOn && status.State != protocol.StateDegraded {
+		return nil
+	}
+	if !groupOnly && slices.ContainsFunc(status.Exits, func(ex protocol.ExitStatus) bool { return ex.Name == name }) {
 		return nil
 	}
 	var list protocol.GroupList
@@ -398,6 +412,7 @@ func (a *app) subCommand() *ffcli.Command {
 	}
 	return a.group("sub", "omihomo sub <command>", "manage subscriptions",
 		a.call("list", "omihomo sub list [--pretty]", "list subscriptions", nargs(0, protocol.OpSubscriptions, nil)),
+		name("configs", protocol.OpSubscriptionConfigs, "list a subscription's configs"),
 		a.call("add", "omihomo sub add [--pretty] < url", "add the subscription whose URL is on stdin",
 			func(cmd *ffcli.Command, rest []string) (string, any, error) {
 				if len(rest) != 0 {
@@ -412,6 +427,100 @@ func (a *app) subCommand() *ffcli.Command {
 		name("update", protocol.OpSubscriptionUpdate, "fetch a subscription again"),
 		name("activate", protocol.OpSubscriptionUse, "run a subscription's config"),
 		name("remove", protocol.OpSubscriptionRemove, "remove a subscription"),
+	)
+}
+
+func (a *app) exitCommand() *ffcli.Command {
+	listFs := a.flags("list")
+	listPretty := listFs.Bool("pretty", false, "indent the JSON result")
+	listCmd := &ffcli.Command{
+		Name:       "list",
+		ShortUsage: "omihomo exit list [--pretty]",
+		ShortHelp:  "list configured exits and their availability",
+		FlagSet:    listFs,
+	}
+	listCmd.Exec = func(ctx context.Context, rest []string) error {
+		if len(rest) != 0 {
+			return usage(listCmd, "exit list takes no arguments")
+		}
+		c, err := dial(ctx)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		var st protocol.Status
+		if err := c.Call(ctx, protocol.OpStatus, nil, &st); err != nil {
+			return err
+		}
+		exits := st.Exits
+		if exits == nil {
+			exits = []protocol.ExitStatus{}
+		}
+		raw, err := json.Marshal(struct {
+			Exits          []protocol.ExitStatus `json:"exits"`
+			ActiveExit     string                `json:"active_exit,omitempty"`
+			ExitFailClosed bool                  `json:"exit_fail_closed"`
+		}{exits, st.ActiveExit, st.ExitFailClosed})
+		if err != nil {
+			return err
+		}
+		return a.print(raw, *listPretty)
+	}
+
+	addCmd := a.edit("add", "omihomo exit add [--pretty] <name> <subscription> <config>", "add a named exit", "",
+		func(cmd *ffcli.Command, rest []string) (change, error) {
+			if len(rest) != 3 {
+				return nil, usage(cmd, "exit add takes <name> <subscription> <config>")
+			}
+			ex := protocol.Exit{Name: rest[0], Subscription: rest[1], Config: rest[2]}
+			return func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs) error {
+				if slices.ContainsFunc(v.Settings.Exits, func(e protocol.Exit) bool { return e.Name == ex.Name }) {
+					return &exitError{ExitState, fmt.Errorf("exit %q already exists", ex.Name)}
+				}
+				v.Settings.Exits = append(v.Settings.Exits, ex)
+				return nil
+			}, nil
+		})
+
+	removeCmd := a.edit("remove", "omihomo exit remove [--pretty] <name>", "remove a named exit", "",
+		func(cmd *ffcli.Command, rest []string) (change, error) {
+			if len(rest) != 1 {
+				return nil, usage(cmd, "exit remove takes one name")
+			}
+			name := rest[0]
+			return func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs) error {
+				idx := slices.IndexFunc(v.Settings.Exits, func(e protocol.Exit) bool { return e.Name == name })
+				if idx < 0 {
+					return &exitError{ExitNotFound, fmt.Errorf("no exit %q", name)}
+				}
+				v.Settings.Exits = slices.Delete(v.Settings.Exits, idx, idx+1)
+				if v.Settings.ActiveExit == name {
+					v.Settings.ActiveExit = ""
+				}
+				return nil
+			}, nil
+		})
+
+	useCmd := a.edit("use", "omihomo exit use [--pretty] <name|none>", "route default traffic through an exit, or none", "",
+		func(cmd *ffcli.Command, rest []string) (change, error) {
+			if len(rest) != 1 {
+				return nil, usage(cmd, "exit use takes one exit name or none")
+			}
+			name := rest[0]
+			if name == "none" {
+				name = ""
+			}
+			return func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs) error {
+				if name != "" && !slices.ContainsFunc(v.Settings.Exits, func(e protocol.Exit) bool { return e.Name == name }) {
+					return &exitError{ExitNotFound, fmt.Errorf("no exit %q", name)}
+				}
+				v.Settings.ActiveExit = name
+				return nil
+			}, nil
+		})
+
+	return a.group("exit", "omihomo exit <command>", "manage named exits",
+		listCmd, addCmd, removeCmd, useCmd,
 	)
 }
 

@@ -199,6 +199,12 @@ func (d *server) handle(ctx context.Context, s *session, req protocol.Request) (
 			return nil, err
 		}
 		return d.subscriptionList(), nil
+	case protocol.OpSubscriptionConfigs:
+		var args protocol.NameArgs
+		if err := decode(req.Args, &args); err != nil {
+			return nil, err
+		}
+		return d.subscriptionConfigs(args.Name)
 	case protocol.OpSubscriptionAdd:
 		var args protocol.SubscriptionURLArgs
 		if err := decode(req.Args, &args); err != nil {
@@ -252,6 +258,9 @@ func (d *server) status() protocol.Status {
 		TailscalePresent:    d.cfg.tailscalePresent(),
 		TailnetProxy:        d.settings.TailnetProxy,
 		SubscriptionUpdates: d.settings.SubscriptionUpdates,
+		Exits:               slices.Clone(d.exitStatus),
+		ActiveExit:          d.settings.ActiveExit,
+		ExitFailClosed:      !d.settings.ExitFailOpen,
 		StartedAt:           d.startedAt,
 		TUNBypass:           routed,
 	}
@@ -414,12 +423,14 @@ func (d *server) startLocked(ctx context.Context) *protocol.Error {
 		d.mu.Lock()
 		d.profile = p
 		d.mu.Unlock()
+		d.refreshExitStatus()
 	}
 	d.setState(protocol.StateStarting, "")
 	d.publish(ctx)
 	d.mu.Lock()
-	cfg := d.runConfig(d.settings, d.profile)
+	s, p := d.settings, d.profile
 	d.mu.Unlock()
+	cfg := d.runConfig(s, p)
 	err := d.ensureGeodata(ctx, d.core, cfg.Profile)
 	if err == nil {
 		err = d.core.Apply(ctx, cfg)
@@ -642,17 +653,26 @@ func (d *server) apply(ctx context.Context, args protocol.ApplyArgs) (any, *prot
 	current := next.Settings
 	current.Core = in.Core
 	current.SubscriptionUpdates = in.SubscriptionUpdates
-	if in == current && reflect.DeepEqual(rules, next.Rules) && d.preferredCore(in.Core) == d.preferredCore(next.Core) {
-		if in != next.Settings {
+	if reflect.DeepEqual(in, current) && reflect.DeepEqual(rules, next.Rules) && d.preferredCore(in.Core) == d.preferredCore(next.Core) {
+		if !reflect.DeepEqual(in, next.Settings) {
 			next.Settings = in
 			if err := d.saveSettings(next); err != nil {
 				return nil, err
 			}
+			d.refreshExitStatus()
 			d.publish(ctx)
 		}
 		return d.status(), nil
 	}
-	if dns := resolve(p, in.DNSDestination); dns != "" && (dns == "GLOBAL" || !(slices.ContainsFunc(p.Groups, func(g core.Group) bool { return g.Name == dns }) || slices.ContainsFunc(p.Proxies, func(px core.Proxy) bool { return px.Name == dns }))) {
+	d.mu.Lock()
+	subs := slices.Clone(d.subs.List)
+	activeName := ""
+	if sub := d.activeSub(); sub != nil {
+		activeName = sub.Name
+	}
+	d.mu.Unlock()
+	effectiveProfile, _, _ := applyExits(state.Settings{Settings: in, Rules: rules}, activeName, p, subs, d.loadProfile)
+	if dns := resolve(effectiveProfile, in.DNSDestination); dns != "" && (dns == "GLOBAL" || !(slices.ContainsFunc(effectiveProfile.Groups, func(g core.Group) bool { return g.Name == dns }) || slices.ContainsFunc(effectiveProfile.Proxies, func(px core.Proxy) bool { return px.Name == dns }))) {
 		return nil, fail(protocol.CodeNotFound, "DNS destination %q is unavailable in the active subscription", in.DNSDestination)
 	}
 	// Only turning Tailscale on needs tailscaled, so settings that keep it on
@@ -664,6 +684,7 @@ func (d *server) apply(ctx context.Context, args protocol.ApplyArgs) (any, *prot
 	if err := d.commitSettings(ctx, next, p); err != nil {
 		return nil, err
 	}
+	d.refreshExitStatus()
 	d.publish(ctx)
 	return d.status(), nil
 }
@@ -682,6 +703,9 @@ func checkSettings(s protocol.Settings) *protocol.Error {
 	case protocol.ModeRule, protocol.ModeGlobal, protocol.ModeDirect:
 	default:
 		return fail(protocol.CodeInvalid, "mode must be rule, global or direct")
+	}
+	if err := checkExits(s.Exits, s.ActiveExit); err != nil {
+		return err
 	}
 	if s.PrimaryGroup != "" {
 		return validName("primary group", s.PrimaryGroup)
@@ -738,16 +762,24 @@ func (d *server) testDelay(ctx context.Context, args protocol.DelayArgs) (any, *
 
 func (d *server) rules(ctx context.Context) (protocol.RuleList, *protocol.Error) {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	_, out := compileRules(d.settings.Rules, d.profile)
-	cfg := d.runConfig(d.settings, d.profile)
+	s, p, subs := d.settings, d.profile, slices.Clone(d.subs.List)
+	activeName := ""
+	if sub := d.activeSub(); sub != nil {
+		activeName = sub.Name
+	}
+	d.mu.Unlock()
+
+	primary := core.PrimaryGroup(p.Groups, s.PrimaryGroup)
+	effectiveProfile, activeExit, _ := applyExits(s, activeName, p, subs, d.loadProfile)
+	_, out := compileRules(s.Rules, effectiveProfile)
+	cfg := d.runConfig(s, p)
 	for _, r := range core.IntegrationRules(cfg) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),
-			Source: protocol.SourceOmihomo, Category: "omihomo", Disabled: d.settings.OmihomoRulesDisabled, Inactive: d.settings.OmihomoRulesDisabled})
+			Source: protocol.SourceOmihomo, Category: "omihomo", Disabled: s.OmihomoRulesDisabled, Inactive: s.OmihomoRulesDisabled})
 	}
-	for _, r := range d.profile.Rules {
+	for _, r := range rewriteSubscriptionRules(p.Rules, primary, activeExit) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),
-			Source: protocol.SourceSubscription, Category: "subscription", Disabled: d.settings.SubscriptionRulesDisabled, Inactive: d.settings.SubscriptionRulesDisabled})
+			Source: protocol.SourceSubscription, Category: "subscription", Disabled: s.SubscriptionRulesDisabled, Inactive: s.SubscriptionRulesDisabled})
 	}
 	caught := false
 	for i := range out {
@@ -759,12 +791,12 @@ func (d *server) rules(ctx context.Context) (protocol.RuleList, *protocol.Error)
 			caught = true
 		}
 	}
-	sets := make([]string, 0, len(d.profile.RuleSets))
-	for _, set := range d.profile.RuleSets {
+	sets := make([]string, 0, len(p.RuleSets))
+	for _, set := range p.RuleSets {
 		sets = append(sets, set.Name)
 	}
-	return protocol.RuleList{Rules: out, Entries: d.settings.Rules, OmihomoDisabled: d.settings.OmihomoRulesDisabled,
-		SubscriptionDisabled: d.settings.SubscriptionRulesDisabled, RuleSets: sets, SubRules: slices.Sorted(maps.Keys(d.profile.SubRules))}, nil
+	return protocol.RuleList{Rules: out, Entries: s.Rules, OmihomoDisabled: s.OmihomoRulesDisabled,
+		SubscriptionDisabled: s.SubscriptionRulesDisabled, RuleSets: sets, SubRules: slices.Sorted(maps.Keys(p.SubRules))}, nil
 }
 
 func (d *server) closeConnections(ctx context.Context, args protocol.CloseArgs) (any, *protocol.Error) {
