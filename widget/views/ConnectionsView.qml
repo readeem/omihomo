@@ -11,6 +11,8 @@ ColumnLayout {
   readonly property var service: panel.service
   readonly property Theme theme: panel.theme
   readonly property alias list: connList
+  readonly property bool hasExitTraffic: panel.flows.hops.length > 0
+    || service.connectionStacks.some(stack => !!stack.hop)
   readonly property var hotFlow: {
     const row = panel.cursorRow
     if (!panel.cursorActive || !row || row.s !== "conn") return null
@@ -103,6 +105,7 @@ ColumnLayout {
       height: implicitHeight
       stack: entry
       rowIndex: index
+      dimmed: view.hasExitTraffic && !entry.hop
     }
   }
 

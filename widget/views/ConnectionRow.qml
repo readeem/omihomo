@@ -9,12 +9,13 @@ NavRow {
   id: connectionRow
 
   property var stack: null
+  property bool dimmed: false
   readonly property bool live: !!stack && stack.open
   readonly property double bytes: stack ? stack.download + stack.upload : 0
 
   section: "conn"
   implicitHeight: Style.space(24)
-  opacity: live || (stack && stack.blocked) ? 1 : 0.72
+  opacity: (live || (stack && stack.blocked) ? 1 : 0.72) * (dimmed && !hasCursor ? 0.8 : 1)
   onActivated: panel.activateConnectionAt(connectionRow.rowIndex)
 
   Rectangle {

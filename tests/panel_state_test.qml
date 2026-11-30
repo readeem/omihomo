@@ -210,6 +210,12 @@ ShellRoot {
             && testRoot.visibleText(panel, "ads.example:443")
             && testRoot.visibleText(panel, "other")
         }, then: function() {
+          var list = testRoot.findObject(panel, "connectionList")
+          var stacks = panel.service.connectionStacks
+          var viaExit = list.itemAtIndex(stacks.findIndex(stack => stack.host === "marketplace.visualstudio.com:443"))
+          var ordinary = list.itemAtIndex(stacks.findIndex(stack => stack.host === "example.net:443"))
+          t.check(viaExit.opacity, 1, "open connections routed through an exit keep their usual brightness")
+          t.check(ordinary.opacity < viaExit.opacity, true, "other open connections are darker")
           for (const [host, label] of [["marketplace.visualstudio.com:443", "other"],
               ["example.net:443", "unknown"], ["ads.example:443", "REJECT"]]) {
             var rowText = testRoot.visibleText(panel, host)
@@ -295,8 +301,63 @@ ShellRoot {
           var labels = panel.activeSelector ? panel.activeSelector.filtered.map(choice => choice.description) : []
           t.check(["REALITY", "WebSocket", "XHTTP"].every(label => labels.includes(label)), true,
             "config choices retain the same transport labels as Configs")
-          testRoot.key(Qt.Key_Escape)
-          testRoot.key(Qt.Key_Escape)
+          panel.activeSelector.pick(1)
+          panel.focusRow("exitName")
+          panel.activateCursor()
+        } },
+      { name: "create an exit to edit", until: function() {
+          return panel.editing && panel.editing.activeFocus
+        }, then: function() {
+          testRoot.type("Work exit")
+          testRoot.key(Qt.Key_Return)
+        } },
+      { name: "double-click the inactive exit", until: function() {
+          return !panel.service.busy && testRoot.visibleText(panel, "Work exit")
+        }, then: function() {
+          var pillText = testRoot.visibleText(panel, "Work exit")
+          t.check(events.mouseDoubleClickSequence(pillText, pillText.width / 2, pillText.height / 2,
+            Qt.LeftButton, Qt.NoModifier, -1), true, "double-click reaches the exit pill")
+        } },
+      { name: "the edit form pre-fills the saved exit", until: function() {
+          return panel.editing && panel.editing.activeFocus && testRoot.findObject(panel, "exitConfig")
+        }, then: function() {
+          var saved = panel.service.exits.find(exit => exit.name === "Work exit")
+          var config = testRoot.findObject(panel, "exitConfig")
+          t.check(panel.service.effectiveActiveExit, "", "editing an exit does not activate it")
+          t.check(panel.editing.text, saved.name, "the form keeps the original name")
+          t.check(testRoot.findObject(panel, "exitSubscription").value, saved.subscription, "the form keeps the saved subscription")
+          t.check(config.value, saved.config, "the form keeps the saved config")
+          t.check(config.value !== config.choices[0].value, true, "the form preserves a config other than the first")
+          testRoot.key(Qt.Key_A, Qt.ControlModifier)
+          testRoot.type("Office exit")
+          t.check(panel.editing.text, "Office exit", "the edit form accepts a new name")
+          panel.focusRow("exitConfig")
+          panel.activateCursor()
+          panel.activeSelector.pick(0)
+          panel.focusRow("exitName")
+          panel.activateCursor()
+        } },
+      { name: "save the edited exit", until: function() {
+          return !panel.activeSelector && panel.editing && panel.editing.activeFocus
+        }, then: function() {
+          testRoot.key(Qt.Key_Return)
+        } },
+      { name: "a single click still activates the edited exit", until: function() {
+          return !panel.service.busy && (testRoot.visibleText(panel, "Office exit") || panel.service.lastError !== "")
+        }, then: function() {
+          t.check(panel.service.lastError, "", "saving the edited exit succeeds")
+          t.check(panel.service.exits.length, 1, "the edit replaces the original exit")
+          t.check(panel.service.effectiveActiveExit, "", "saving an inactive exit leaves the active route alone")
+          var pillText = testRoot.visibleText(panel, "Office exit")
+          if (pillText) events.mouseClick(pillText, pillText.width / 2, pillText.height / 2, Qt.LeftButton, Qt.NoModifier, -1)
+        } },
+      { name: "single-click activation finishes", until: function() {
+          return panel.service.activeExit === "Office exit" && !panel.service.busy
+        }, then: function() {
+          panel.service.removeExit("Office exit")
+        } },
+      { until: function() { return panel.service.exits.length === 0 && !panel.service.busy }, then: function() {
+          testRoot.parkPointer()
           panel.openView("rules")
         } },
       { then: function() {

@@ -10,12 +10,14 @@ CursorSurface {
   property string section: ""
   property int rowIndex: -1
   property bool pendingChoice: false
+  property bool acceptsDoubleClick: false
   property color restFill: "transparent"
   readonly property alias hovered: navMouse.containsMouse
   readonly property color fadeFill: current ? Util.alpha(theme.accent, hasCursor ? 0.4 : 0.28)
     : (pendingChoice ? Util.alpha(theme.accent, hasCursor ? 0.16 : 0.08) : Util.alpha(theme.foreground, 0.1))
 
   signal activated()
+  signal doubleActivated()
 
   hasCursor: panel.at(navRow.section, navRow.rowIndex < 0 ? undefined : navRow.rowIndex)
   foreground: theme.foreground
@@ -39,5 +41,9 @@ CursorSurface {
     onContainsMouseChanged: if (containsMouse) navRow.panel.focusRow(navRow.section,
       navRow.rowIndex < 0 ? undefined : navRow.rowIndex)
     onClicked: navRow.activated()
+    onDoubleClicked: function(mouse) {
+      mouse.accepted = navRow.acceptsDoubleClick
+      if (mouse.accepted) navRow.doubleActivated()
+    }
   }
 }

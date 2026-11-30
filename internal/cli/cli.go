@@ -481,6 +481,35 @@ func (a *app) exitCommand() *ffcli.Command {
 			}, nil
 		})
 
+	updateCmd := a.edit("update", "omihomo exit update [--pretty] <old-name> <name> <subscription> <config>", "edit a named exit", "",
+		func(cmd *ffcli.Command, rest []string) (change, error) {
+			if len(rest) != 4 {
+				return nil, usage(cmd, "exit update takes <old-name> <name> <subscription> <config>")
+			}
+			name := rest[0]
+			ex := protocol.Exit{Name: rest[1], Subscription: rest[2], Config: rest[3]}
+			return func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs) error {
+				idx := slices.IndexFunc(v.Settings.Exits, func(e protocol.Exit) bool { return e.Name == name })
+				if idx < 0 {
+					return &exitError{ExitNotFound, fmt.Errorf("no exit %q", name)}
+				}
+				if name != ex.Name {
+					if slices.ContainsFunc(v.Settings.Exits, func(e protocol.Exit) bool { return e.Name == ex.Name }) {
+						return &exitError{ExitState, fmt.Errorf("exit %q already exists", ex.Name)}
+					}
+					if v.Settings.ActiveExit == name {
+						v.Settings.ActiveExit = ex.Name
+					}
+					if v.Settings.DNSDestination == name {
+						v.Settings.DNSDestination = ex.Name
+					}
+					retargetExitRules(v.Rules, name, ex.Name)
+				}
+				v.Settings.Exits[idx] = ex
+				return nil
+			}, nil
+		})
+
 	removeCmd := a.edit("remove", "omihomo exit remove [--pretty] <name>", "remove a named exit", "",
 		func(cmd *ffcli.Command, rest []string) (change, error) {
 			if len(rest) != 1 {
@@ -519,8 +548,18 @@ func (a *app) exitCommand() *ffcli.Command {
 		})
 
 	return a.group("exit", "omihomo exit <command>", "manage named exits",
-		listCmd, addCmd, removeCmd, useCmd,
+		listCmd, addCmd, updateCmd, removeCmd, useCmd,
 	)
+}
+
+func retargetExitRules(entries []protocol.RuleEntry, name, newName string) {
+	for i, entry := range entries {
+		if entry.Category != nil {
+			retargetExitRules(entry.Category.Rules, name, newName)
+		} else if entry.Type != "SUB-RULE" && entry.Target == name {
+			entries[i].Target = newName
+		}
+	}
 }
 
 func (a *app) groupCommand() *ffcli.Command {

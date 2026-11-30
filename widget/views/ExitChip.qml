@@ -13,6 +13,7 @@ NavRow {
   readonly property bool failClosed: !!exitEntry && exitEntry.failClosed === true
 
   section: "exit"
+  acceptsDoubleClick: !!exitEntry
   current: panel.service.effectiveActiveExit === exitName
   bordered: true
   implicitWidth: chipRow.implicitWidth + Style.space(20)
@@ -23,7 +24,6 @@ NavRow {
     : (hasCursor ? Util.alpha(theme.foreground, 0.09) : "transparent")
   borderSpec: Border.flat(current ? Util.alpha(available ? theme.accent : theme.urgent, 0.5)
     : (!available ? Util.alpha(theme.urgent, 0.45) : theme.outline), 1)
-  onActivated: panel.service.setActiveExit(chip.exitName)
 
   Row {
     id: chipRow
@@ -85,8 +85,9 @@ NavRow {
     text: {
       if (!chip.exitEntry) return "No default exit · route normally"
       var base = chip.exitEntry.subscription + " · " + chip.exitEntry.config
-      if (!chip.available) return base + " · " + (chip.exitEntry.error || "unavailable") + (chip.failClosed ? " (rejecting)" : "")
-      return chip.current ? base + " · active exit" : base
+      if (!chip.available) base += " · " + (chip.exitEntry.error || "unavailable") + (chip.failClosed ? " (rejecting)" : "")
+      else if (chip.current) base += " · active exit"
+      return base + "\nDouble-click to edit"
     }
     fontFamily: chip.theme.fontFamily
   }

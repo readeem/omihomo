@@ -719,13 +719,50 @@ func TestExitCommandsManageExitsAndRules(t *testing.T) {
 	if code, _, stderr := run(t, "", "rule", "add", "DOMAIN-SUFFIX", "bank.test", "Work"); code != cli.ExitOK {
 		t.Fatalf("rule add targeting exit: %d %s", code, stderr)
 	}
+	if code, _, stderr := run(t, "", "rule", "add", "DOMAIN", "work.test", "Work", "", "", "false", "Work rules"); code != cli.ExitOK {
+		t.Fatalf("category rule targeting exit: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, "", "rule", "add", "SUB-RULE", "(NETWORK,tcp)", "Work"); code != cli.ExitOK {
+		t.Fatalf("sub-rule with the same name: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, "", "set", "dns-destination", "Work"); code != cli.ExitOK {
+		t.Fatalf("set exit as DNS destination: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, "", "exit", "add", "Spare", "ExitSub", "Static-NL"); code != cli.ExitOK {
+		t.Fatalf("add a second exit: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, "", "exit", "update", "Work", "Spare", "EntrySub", "Entry-A"); code != cli.ExitState {
+		t.Fatalf("rename to existing exit: %d %s", code, stderr)
+	}
+	code, out, stderr := run(t, "", "exit", "update", "Work", "Office", "EntrySub", "Entry-A")
+	var updated protocol.Status
+	if code != cli.ExitOK || json.Unmarshal([]byte(out), &updated) != nil {
+		t.Fatalf("exit update: %d %s %s", code, out, stderr)
+	}
+	if len(updated.Exits) != 2 || updated.Exits[0] != (protocol.ExitStatus{
+		Name: "Office", Subscription: "EntrySub", Config: "Entry-A", Available: true,
+	}) || updated.Exits[1].Name != "Spare" || updated.ActiveExit != "Office" || updated.DNSDestination != "Office" {
+		t.Fatalf("exit update changed the order or lost the active route or DNS destination: %+v", updated)
+	}
+	code, out, stderr = run(t, "", "rule", "list")
+	var listed protocol.RuleList
+	if code != cli.ExitOK || json.Unmarshal([]byte(out), &listed) != nil {
+		t.Fatalf("rules after exit update: %d %s %s", code, out, stderr)
+	}
+	if len(listed.Entries) != 3 || listed.Entries[0].Target != "Office" ||
+		listed.Entries[1].Category.Rules[0].Target != "Office" || listed.Entries[2].Target != "Work" {
+		t.Fatalf("exit update lost a rule target or renamed a sub-rule: %+v", listed.Rules)
+	}
 	if code, out, stderr := run(t, "", "set", "exit-fail-closed", "off"); code != cli.ExitOK || !strings.Contains(out, `"exit_fail_closed":false`) {
 		t.Fatalf("set exit-fail-closed off: %d %s %s", code, out, stderr)
 	}
-	if code, out, stderr := run(t, "", "exit", "use", "none"); code != cli.ExitOK || strings.Contains(out, `"active_exit":"Work"`) {
+	if code, out, stderr := run(t, "", "exit", "use", "none"); code != cli.ExitOK || strings.Contains(out, `"active_exit":"Office"`) {
 		t.Fatalf("exit use none: %d %s %s", code, out, stderr)
 	}
-	if code, _, stderr := run(t, "", "exit", "remove", "Work"); code != cli.ExitOK {
+	if code, _, stderr := run(t, "", "set", "dns-destination", ""); code != cli.ExitOK {
+		t.Fatalf("clear explicit DNS destination: %d %s", code, stderr)
+	}
+	if code, _, stderr := run(t, "", "exit", "remove", "Office"); code != cli.ExitOK {
 		t.Fatalf("exit remove: %d %s", code, stderr)
 	}
 }

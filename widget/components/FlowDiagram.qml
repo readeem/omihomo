@@ -121,12 +121,17 @@ Canvas {
       const middle = (x1 + x2) / 2
       ctx.bezierCurveTo(middle, y1, middle, y2, x2, y2)
     }
+    function layer(link) {
+      return isHot(link.source, link.target) ? 2 : (link.hop ? 1 : 0)
+    }
+    function stroke(amount) {
+      const blend = Qt.tint(theme.surface, Util.alpha(theme.foreground, amount))
+      return Qt.rgba(blend.r, blend.g, blend.b, 1)
+    }
     var i
-    var links = flows.links.slice().sort(function(a, b) {
-      return isHot(a.source, a.target) - isHot(b.source, b.target)
-    })
-    var blend = Qt.tint(theme.surface, Util.alpha(theme.foreground, 0.22))
-    var muted = Qt.rgba(blend.r, blend.g, blend.b, 1)
+    var links = flows.links.slice().sort((a, b) => layer(a) - layer(b))
+    const normal = stroke(0.22)
+    const subdued = hops.length > 0 ? stroke(0.15) : normal
     for (i = 0; i < links.length; i++) {
       const link = links[i]
       const y1 = rowY(indexOf(sources, link.source), sources.length)
@@ -142,7 +147,7 @@ Canvas {
         bend(sourceX + 4, y1, targetX - 4, y2)
       }
       ctx.lineWidth = Math.max(1.5, Math.min(12, 3.5 * Math.log(Math.max(1, link.bytes / 2e4)) / Math.LN10))
-      ctx.strokeStyle = theme.css(isHot(link.source, link.target) ? theme.accent : muted)
+      ctx.strokeStyle = theme.css(isHot(link.source, link.target) ? theme.accent : (link.hop ? normal : subdued))
       ctx.stroke()
     }
 

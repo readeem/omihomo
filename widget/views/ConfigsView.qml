@@ -20,6 +20,7 @@ ColumnLayout {
     Math.ceil(Math.max(delayMetrics.advanceWidth, timeoutMetrics.advanceWidth)) + Style.space(12))
 
   property bool exitFormOpen: false
+  property string exitFormOriginal: ""
   property string exitFormSub: ""
   property string exitFormConfig: ""
   property var exitFormConfigs: []
@@ -27,13 +28,16 @@ ColumnLayout {
   property string exitFormError: ""
   property int exitFormRequest: 0
 
-  function openExitForm() {
-    if (!service.ready || service.busy || service.subscriptions.length === 0) return
+  function openExitForm(exit) {
+    exitActivation.stop()
+    if (!service.ready || service.busy || (!exit && service.subscriptions.length === 0)) return
+    if (exitFormOpen) closeExitForm()
     panel.closeFilter()
     service.clearMessages()
+    exitFormOriginal = exit ? exit.name : ""
     exitFormOpen = true
-    exitNameField.text = ""
-    selectExitSub(service.subscriptions[0].name)
+    exitNameField.text = exitFormOriginal
+    loadExitConfigs(exit ? exit.subscription : service.subscriptions[0].name, exit ? exit.config : "")
     panel.focusRow("exitName")
     panel.beginEdit(exitNameField)
   }
@@ -47,9 +51,9 @@ ColumnLayout {
     view.panel.endEdit()
   }
 
-  function selectExitSub(name) {
-    exitFormSub = name || ""
-    exitFormConfig = ""
+  function loadExitConfigs(name, selected) {
+    exitFormSub = name
+    exitFormConfig = selected
     exitFormConfigs = []
     exitFormError = ""
     exitFormLoading = true
@@ -59,24 +63,35 @@ ColumnLayout {
       view.exitFormLoading = false
       if (error) {
         view.exitFormError = Model.daemonError(error)
-        return
       }
+      if (selected !== "" && !configs.some(config => config.name === selected))
+        configs = [{ name: selected, label: "Unavailable" }].concat(configs)
       view.exitFormConfigs = configs
-      if (configs.length > 0) view.exitFormConfig = configs[0].name
+      if (selected === "" && configs.length > 0) view.exitFormConfig = configs[0].name
     })
     if (call === 0) exitFormLoading = false
   }
 
   function saveExitForm() {
     var name = exitNameField.text.trim()
-    if (name === "" || exitFormSub === "" || exitFormConfig === "") return
+    if (exitFormLoading || name === "" || exitFormSub === "" || exitFormConfig === "") return
     const request = exitFormRequest
-    view.service.addExit(name, exitFormSub, exitFormConfig, function(ok) {
+    view.service.saveExit(exitFormOriginal, name, exitFormSub, exitFormConfig, function(ok) {
       if (ok && view.exitFormRequest === request) view.closeExitForm()
     })
   }
 
   spacing: Style.space(8)
+
+  Timer {
+    id: exitActivation
+    property string exitName: ""
+    interval: Application.styleHints.mouseDoubleClickInterval
+    onTriggered: {
+      if (view.visible && view.panel.exitsChipMode && view.service.exits.some(exit => exit.name === exitName))
+        view.service.setActiveExit(exitName)
+    }
+  }
 
   TextMetrics {
     id: groupTypeMetrics
@@ -167,6 +182,10 @@ ColumnLayout {
           panel: view.panel
           exitEntry: null
           rowIndex: 0
+          onActivated: {
+            exitActivation.stop()
+            view.service.setActiveExit("")
+          }
         }
 
         Repeater {
@@ -177,6 +196,11 @@ ColumnLayout {
             panel: view.panel
             exitEntry: modelData
             rowIndex: index + 1
+            onActivated: {
+              exitActivation.exitName = exitName
+              exitActivation.restart()
+            }
+            onDoubleActivated: view.openExitForm(modelData)
           }
         }
 
@@ -189,7 +213,7 @@ ColumnLayout {
           foreground: view.exitFormOpen ? view.theme.accent : view.theme.dim
           hoverColor: view.theme.foreground
           enabled: view.service.ready && !view.service.busy && view.service.subscriptions.length > 0
-          tooltipText: view.exitFormOpen ? "Cancel adding exit" : "Add exit"
+          tooltipText: view.exitFormOpen ? "Cancel exit form" : "Add exit"
           onClicked: view.exitFormOpen ? view.closeExitForm() : view.openExitForm()
         }
       }
@@ -351,7 +375,9 @@ ColumnLayout {
         })
         value: view.exitFormSub
         Layout.fillWidth: true
-        onSelected: function(value) { view.selectExitSub(value) }
+        onSelected: function(value) {
+          if (value !== view.exitFormSub) view.loadExitConfigs(value, "")
+        }
       }
 
       PanelText {

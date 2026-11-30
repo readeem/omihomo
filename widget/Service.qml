@@ -902,10 +902,11 @@ Item {
     return false
   }
 
-  function addExit(name, subscription, config, done) {
+  function saveExit(original, name, subscription, config, done) {
     if (!streamsReady(["status"]) || _settingsCall !== 0 || _ruleCall !== 0 || pendingCore !== "") return false
-    reportDone("Adding exit " + name + "…")
-    _settingsCall = edit(["exit", "add", "--", name, subscription, config], function(result, error) {
+    reportDone((original ? "Updating exit " : "Adding exit ") + name + "…")
+    var args = original ? ["exit", "update", "--", original] : ["exit", "add", "--"]
+    _settingsCall = edit(args.concat([name, subscription, config]), function(result, error) {
       root._settingsCall = 0
       if (error) {
         root.reportError(error, "configs")
