@@ -323,6 +323,17 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestGetReportsTransportCause(t *testing.T) {
+	cause := errors.New("the proxy exit is unavailable")
+	f := New(roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, cause
+	}))
+	_, err := get(f, "https://example.invalid/sub?token="+token)
+	if !errors.Is(err, cause) || err.Error() != "download failed: "+cause.Error() {
+		t.Fatalf("Get error = %v, want the transport cause", err)
+	}
+}
+
 type cancelAtEOF struct {
 	io.Reader
 	cancel context.CancelCauseFunc
@@ -371,6 +382,15 @@ func TestErrorsHideURL(t *testing.T) {
 			// Neither the request's path nor its query appears in it.
 			w.Header().Set("Location", "/redirect/%zz?secret="+token)
 			w.WriteHeader(http.StatusFound)
+		case "/bad-length":
+			conn, buf, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer conn.Close()
+			fmt.Fprintf(buf, "HTTP/1.1 200 OK\r\nContent-Length: %s\r\n\r\n", r.URL.RawQuery)
+			buf.Flush()
 		case "/bad-gzip":
 			w.Header().Set("Content-Encoding", "gzip")
 			w.Write([]byte("not gzip " + token))
@@ -395,6 +415,7 @@ func TestErrorsHideURL(t *testing.T) {
 		{"relative bad location", f, srv.URL + "/relative-bad-location?other=1"},
 		{"redirect to http", f, srv.URL + "/to-http?token=" + token},
 		{"bad location", f, srv.URL + "/bad-location?token=" + token},
+		{"bad content length", f, srv.URL + "/bad-length?token=" + token},
 		{"bad gzip", f, srv.URL + "/bad-gzip?token=" + token},
 		{"timeout", f, srv.URL + "/slow?token=" + token},
 		{"refused", f, closedURL + "/sub?token=" + token},

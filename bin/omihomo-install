@@ -3,27 +3,48 @@ set -euo pipefail
 umask 077
 
 fetch() {
-  local url=$1 destination=$2 limit=$3 response status hop remaining
+  local url=$1 destination=$2 limit=$3 response status hop remaining result reason
   for ((hop=0; hop<5; hop++)); do
     remaining=$((release_deadline - SECONDS))
-    (( remaining > 0 )) || return 1
+    (( remaining > 0 )) || { printf 'Release download timed out.\n' >&2; return 1; }
     if (( remaining > 90 )); then remaining=90; fi
     case "$url" in
       https://github.com/*|https://release-assets.githubusercontent.com/*|https://objects.githubusercontent.com/*) ;;
       *) printf 'Release redirect is outside the trusted download hosts.\n' >&2; return 1 ;;
     esac
-    response=$(curl -q --silent --fail --proto '=https' --proto-redir '=https' \
+    response=$(printf '%s' "$url" | curl -q --silent --fail --globoff --proto '=https' --proto-redir '=https' \
       --proxy '' --noproxy '*' --connect-timeout 10 --max-time "$remaining" --max-filesize "$limit" \
-      --output "$destination" --write-out $'%{http_code}\n%{redirect_url}' "$url") || {
-      printf 'Release download failed. Check connectivity and try again.\n' >&2
+      --output "$destination" --write-out $'%{http_code}\n%{redirect_url}' \
+      --variable url@- --expand-url '{{url}}') || {
+      result=$?
+      status=${response%%$'\n'*}
+      case "$result" in
+        3) reason='invalid download URL' ;;
+        6) reason='could not resolve the download host' ;;
+        7) reason='could not connect to the download host' ;;
+        22) reason="server returned HTTP $status" ;;
+        23) reason='could not write the downloaded file' ;;
+        28) reason='download timed out' ;;
+        35) reason='TLS handshake failed' ;;
+        60) reason='TLS certificate verification failed' ;;
+        63) reason='download exceeds the size limit' ;;
+        *) reason="curl exited with code $result" ;;
+      esac
+      printf 'Release download failed: %s.\n' "$reason" >&2
       return 1
     }
     status=${response%%$'\n'*}
     if [[ $status == 200 ]]; then
-      [[ $(stat -c %s "$destination") -le $limit ]] || return 1
+      [[ $(stat -c %s "$destination") -le $limit ]] || {
+        printf 'Release download exceeds the size limit.\n' >&2
+        return 1
+      }
       return 0
     fi
-    [[ $status == 301 || $status == 302 || $status == 303 || $status == 307 || $status == 308 ]] || return 1
+    [[ $status == 301 || $status == 302 || $status == 303 || $status == 307 || $status == 308 ]] || {
+      printf 'Release download returned HTTP %s.\n' "$status" >&2
+      return 1
+    }
     url=${response#*$'\n'}
   done
   printf 'Release redirected too many times.\n' >&2
@@ -150,10 +171,16 @@ minimum=$(sed -n 's/^  "version": "\([0-9.]*\)",$/\1/p' "$project_root/manifest.
 [[ $minimum =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 
 if [[ $mode == check || $mode == update-core ]]; then
-  status=$(bootstrap check "$public_key" "$minimum") || {
-    [[ $mode == update-core ]] || printf '{"error":"Could not verify the latest release. Check connectivity and try again."}\n'
+  check_errors=$(mktemp)
+  trap 'rm -f -- "$check_errors"' EXIT
+  status=$(bootstrap check "$public_key" "$minimum" 2>"$check_errors") || {
+    detail=$(<"$check_errors")
+    detail=${detail:-Could not verify the latest release.}
+    printf '%s\n' "$detail" >&2
+    [[ $mode == update-core ]] || printf '%s' "$detail" | jq -Rs '{error: .}'
     exit 1
   }
+  cat "$check_errors" >&2
   if [[ $mode == check ]]; then
     printf '%s\n' "$status"
     exit 0

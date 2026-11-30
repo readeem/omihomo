@@ -262,7 +262,7 @@ func TestDownloadRedirectsCannotLeaveGitHubOrLeakQueryTokens(t *testing.T) {
 			})
 			f := newFixture(t, "1.0.0")
 			_, err := update.New(client, &packageManager{}, f.public).Check(t.Context())
-			if err == nil || calls != 1 || strings.Contains(err.Error(), "private") {
+			if err == nil || calls != 1 || !strings.Contains(err.Error(), "outside the trusted download hosts") || strings.Contains(err.Error(), "private") {
 				t.Fatalf("redirect calls %d, error %v", calls, err)
 			}
 		})

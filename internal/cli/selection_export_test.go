@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,6 +25,12 @@ func TestSelectionExportRejectsUntrustedChildOutput(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "secret-fixture") {
 				t.Fatal("export error leaked source content")
+			}
+			if mode == "failed" {
+				exit, ok := errors.AsType[*exec.ExitError](err)
+				if !ok || exit.ExitCode() != 1 {
+					t.Fatalf("export error = %v, want child exit status 1", err)
+				}
 			}
 		})
 	}

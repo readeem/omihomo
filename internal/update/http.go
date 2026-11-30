@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/readeem/omihomo/internal/httpcause"
 )
 
 func HTTPClient() *http.Client {
@@ -26,7 +28,10 @@ func HTTPClient() *http.Client {
 			DisableKeepAlives:      true,
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > 4 || !allowedURL(req.URL) {
+			if len(via) > 4 {
+				return errors.New("release redirected too many times")
+			}
+			if !allowedURL(req.URL) {
 				return errors.New("release redirect is outside the trusted download hosts")
 			}
 			return nil
@@ -65,9 +70,7 @@ func (u *Updater) transfer(ctx context.Context, address string, dest io.Writer, 
 	req.Header.Set("User-Agent", "omihomo-update")
 	resp, err := u.client.Do(req)
 	if err != nil {
-		// Signed asset redirect URLs contain bearer query parameters.
-		// Never echo net/http's URL-bearing error to the terminal or widget.
-		return errors.New("release download failed; check connectivity and try again")
+		return fmt.Errorf("release download failed: %w", httpcause.WithoutURL(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -78,7 +81,7 @@ func (u *Updater) transfer(ctx context.Context, address string, dest io.Writer, 
 	}
 	n, err := io.Copy(dest, io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return errors.New("release download was interrupted")
+		return fmt.Errorf("copy release download: %w", httpcause.WithoutURL(err))
 	}
 	if n > limit || (exact && n != limit) {
 		return errors.New("release download has an unexpected size")

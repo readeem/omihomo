@@ -113,6 +113,24 @@ rules:
   - MATCH,Proxy
 `
 
+func TestSubscriptionImportReportsInvalidRedirect(t *testing.T) {
+	o := newOrigin(t)
+	o.set("/work", page{
+		status: http.StatusFound,
+		header: map[string]string{"Location": "/bad/%zz?token=redirect-secret"},
+	})
+	h := serve(t, os.Getuid(), o.opts()...)
+	err := callErr(t, h.dial(t), protocol.OpSubscriptionAdd, protocol.SubscriptionURLArgs{URL: o.url("/work")})
+	if err.Code != protocol.CodeFetch || !strings.Contains(err.Message, "invalid redirect Location") {
+		t.Fatalf("import error = %v, want an invalid redirect error", err)
+	}
+	for _, secret := range []string{"s3cret", "redirect-secret"} {
+		if strings.Contains(err.Message, secret) {
+			t.Fatal("import error includes a URL credential")
+		}
+	}
+}
+
 func titled(title string) map[string]string {
 	return map[string]string{
 		"Profile-Title":           "base64:" + base64.StdEncoding.EncodeToString([]byte(title)),
@@ -535,7 +553,7 @@ func TestDuplicateLongTitlesRemainManageable(t *testing.T) {
 	}
 }
 
-func TestRejectedRunningRefreshHoldsEveryRequest(t *testing.T) {
+func TestManualRefreshBypassesBackoffAfterRestart(t *testing.T) {
 	o := newOrigin(t)
 	o.set("/work", page{body: workYAML})
 	h := serve(t, os.Getuid(), append(o.opts(), daemon.WithRefreshCheck(10*time.Millisecond))...)
@@ -552,22 +570,18 @@ func TestRejectedRunningRefreshHoldsEveryRequest(t *testing.T) {
 	h.restart(t)
 	c = h.dial(t)
 	h.clock.advance(time.Minute)
-	if err := callErr(t, c, protocol.OpSubscriptionUpdate, name); err.Code != protocol.CodeConflict {
-		t.Fatalf("manual refresh bypassed hold: %v", err)
-	}
 	list := call[protocol.SubscriptionList](t, c, protocol.OpSubscriptions, nil)
 	if got := list.Subscriptions[0].NextUpdate; got != h.clock.Now().Add(12*time.Hour-time.Minute).UnixMilli() {
 		t.Fatalf("retry deadline = %d", got)
 	}
-	// Once the hold ends the refresh loop asks again, and nothing else may.
 	hits := o.count("/work")
-	h.clock.advance(12*time.Hour - time.Minute)
-	waitFor(t, func() bool { return o.count("/work") > hits })
+	call[protocol.Subscription](t, c, protocol.OpSubscriptionUpdate, name)
+	if got := o.count("/work"); got != hits+1 {
+		t.Fatalf("manual refresh sent %d requests, want 1", got-hits)
+	}
 }
 
-// A body over the limit is the server's answer: the interval holds every
-// request, scheduled or manual.
-func TestAnOversizedRefreshWaitsTheInterval(t *testing.T) {
+func TestAnOversizedRefreshDefersAutomaticUpdates(t *testing.T) {
 	o := newOrigin(t)
 	o.set("/work", page{body: workYAML})
 	h := serve(t, os.Getuid(), append(o.opts(), daemon.WithDownloadLimit(int64(len(workYAML))))...)
@@ -582,10 +596,6 @@ func TestAnOversizedRefreshWaitsTheInterval(t *testing.T) {
 	list := call[protocol.SubscriptionList](t, c, protocol.OpSubscriptions, nil)
 	if got := list.Subscriptions[0].NextUpdate; got != h.clock.Now().Add(12*time.Hour).UnixMilli() {
 		t.Fatalf("next try in %s", time.Duration(got-h.clock.Now().UnixMilli())*time.Millisecond)
-	}
-	h.clock.advance(time.Minute)
-	if err := callErr(t, c, protocol.OpSubscriptionUpdate, name); err.Code != protocol.CodeConflict {
-		t.Fatalf("manual refresh bypassed hold: %v", err)
 	}
 }
 
@@ -638,7 +648,7 @@ func TestAFailedRefreshKeepsWhatWorks(t *testing.T) {
 	}
 }
 
-func TestManualRefreshBypassesIntervalButHonorsRetryAfter(t *testing.T) {
+func TestRetryAfterDefersAutomaticUpdatesOnly(t *testing.T) {
 	o := newOrigin(t)
 	o.set("/work", page{body: workYAML, header: map[string]string{"Profile-Update-Interval": "1"}})
 	h := serve(t, os.Getuid(), o.opts()...)
@@ -647,38 +657,25 @@ func TestManualRefreshBypassesIntervalButHonorsRetryAfter(t *testing.T) {
 	name := protocol.NameArgs{Name: "127.0.0.1"}
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionUpdate, name)
 	o.set("/work", page{status: http.StatusTooManyRequests, header: map[string]string{"Retry-After": "7200"}})
-	callErr(t, c, protocol.OpSubscriptionUpdate, name)
-	h.clock.advance(time.Hour)
+	if err := callErr(t, c, protocol.OpSubscriptionUpdate, name); err.Code != protocol.CodeFetch {
+		t.Fatalf("rate limited by server = %v", err)
+	}
+	deadline := h.clock.Now().Add(2 * time.Hour).UnixMilli()
+	list := call[protocol.SubscriptionList](t, c, protocol.OpSubscriptions, nil)
+	if got := list.Subscriptions[0].NextUpdate; got != deadline {
+		t.Fatalf("retry deadline = %d, want %d", got, deadline)
+	}
+	o.set("/work", page{status: http.StatusServiceUnavailable})
+	if err := callErr(t, c, protocol.OpSubscriptionUpdate, name); err.Code != protocol.CodeFetch {
+		t.Fatalf("manual refresh during backoff = %v", err)
+	}
+	list = call[protocol.SubscriptionList](t, c, protocol.OpSubscriptions, nil)
+	if got := list.Subscriptions[0].NextUpdate; got != deadline {
+		t.Fatalf("retry deadline after failed manual refresh = %d, want %d", got, deadline)
+	}
 	o.set("/work", page{body: workYAML})
-	if err := callErr(t, c, protocol.OpSubscriptionUpdate, name); err.Code != protocol.CodeConflict || !strings.Contains(err.Message, "until") {
-		t.Fatalf("an update the server asked to wait for = %v", err)
-	}
-	h.clock.advance(time.Hour)
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionUpdate, name)
-	if n := o.count("/work"); n != 4 {
-		t.Fatalf("the server was asked %d times", n)
-	}
-}
-
-func TestAManualRefreshWaitsOutARefusal(t *testing.T) {
-	o := newOrigin(t)
-	o.set("/work", page{body: workYAML, header: map[string]string{"Profile-Update-Interval": "1"}})
-	h := serve(t, os.Getuid(), o.opts()...)
-	c := h.dial(t)
-	call[protocol.Subscription](t, c, protocol.OpSubscriptionAdd, protocol.SubscriptionURLArgs{URL: o.url("/work")})
-	name := protocol.NameArgs{Name: "127.0.0.1"}
-	h.clock.advance(time.Minute)
-	o.set("/work", page{status: http.StatusForbidden})
-	callErr(t, c, protocol.OpSubscriptionUpdate, name)
-
-	o.set("/work", page{body: workYAML})
-	h.clock.advance(10 * time.Minute)
-	if err := callErr(t, c, protocol.OpSubscriptionUpdate, name); err.Code != protocol.CodeConflict {
-		t.Fatalf("an update within the interval after a refusal = %v", err)
-	}
-	h.clock.advance(time.Hour)
-	call[protocol.Subscription](t, c, protocol.OpSubscriptionUpdate, name)
-	if n := o.count("/work"); n != 3 {
+	if n := o.count("/work"); n != 5 {
 		t.Fatalf("the server was asked %d times", n)
 	}
 }
@@ -702,7 +699,7 @@ func TestALocalFailureDoesNotHoldManualRefreshes(t *testing.T) {
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionUpdate, name)
 }
 
-func TestAFailedAddIsNotRetriedAtOnce(t *testing.T) {
+func TestAFailedAddCanBeRetriedImmediately(t *testing.T) {
 	o := newOrigin(t)
 	o.set("/work", page{status: http.StatusInternalServerError})
 	h := serve(t, os.Getuid(), o.opts()...)
@@ -712,10 +709,6 @@ func TestAFailedAddIsNotRetriedAtOnce(t *testing.T) {
 		t.Fatalf("add = %v", err)
 	}
 	o.set("/work", page{body: workYAML})
-	if err := callErr(t, c, protocol.OpSubscriptionAdd, add); err.Code != protocol.CodeConflict {
-		t.Fatalf("an add right after a failed one = %v", err)
-	}
-	h.clock.advance(time.Minute)
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionAdd, add)
 	if n := o.count("/work"); n != 2 {
 		t.Fatalf("the server was asked %d times", n)

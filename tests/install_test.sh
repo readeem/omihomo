@@ -30,12 +30,17 @@ destination=''
 while (($#)); do
   case "$1" in
     --output) destination=$2; shift 2 ;;
-    *) url=$1; shift ;;
+    --variable) [[ $2 == url@- ]]; url=$(cat); shift 2 ;;
+    *) shift ;;
   esac
 done
 if [[ ${INSTALL_TEST_REDIRECT:-0} == 1 ]]; then
   printf '302\nhttps://example.org/untrusted'
   exit
+fi
+if [[ ${INSTALL_TEST_HTTP_ERROR:-0} == 1 ]]; then
+  printf '403\n'
+  exit 22
 fi
 case "$url" in
   */omihomo-release.txt) cp "$INSTALL_TEST_ROOT/release" "$destination" ;;
@@ -188,6 +193,8 @@ ln -s "$test_root/project" "$plugins/dev.readeem.omihomo"
 INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install" INSTALL_TEST_INSTALLED=0.9.0-1 \
   run_install 0 update 'package update 1.0.0'
 INSTALL_TEST_REDIRECT=1 run_install 1 install ''
+INSTALL_TEST_HTTP_ERROR=1 run_install 1 check ''
+jq -e '.error | contains("HTTP 403")' "$test_root/out" >/dev/null
 printf 'tampered\n' >> "$test_root/installer"
 run_install 1 install ''
 printf 'tampered\n' >> "$test_root/release"

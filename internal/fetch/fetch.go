@@ -1,16 +1,11 @@
 // Package fetch downloads subscriptions, providers and geodata for the
 // daemon: https only, with a size limit and a timeout on every request.
-//
-// Subscription URLs carry access tokens, so no error from this package
-// repeats the URL it was given or one a server redirected to.
 package fetch
 
 import (
-	"compress/flate"
 	"compress/gzip"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/readeem/omihomo/internal/httpcause"
 	"github.com/readeem/omihomo/internal/uplink"
 )
 
@@ -47,11 +43,6 @@ var (
 	ErrTooLarge = errors.New("response is larger than the size limit")
 	// ErrInsecure means a request or redirect that is not https.
 	ErrInsecure = errors.New("only https URLs are allowed")
-
-	errWithheld = errors.New("the cause is withheld, since it may name a URL")
-	// errResponse is wrapped by what this package finds wrong with a
-	// response, which never quotes a URL.
-	errResponse = errors.New("bad response")
 )
 
 // StatusError is a response other than 200. RetryAfter is the server's
@@ -118,7 +109,7 @@ func downloadDialer() *net.Dialer {
 
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
-		return fmt.Errorf("%w: stopped after %d redirects", errResponse, maxRedirects)
+		return fmt.Errorf("stopped after %d redirects", maxRedirects)
 	}
 	if req.URL.Scheme != "https" || req.URL.Host == "" {
 		return fmt.Errorf("redirect refused: %w", ErrInsecure)
@@ -178,7 +169,7 @@ func (f *Fetcher) get(ctx context.Context, r Request) (*Response, error) {
 	req.Header.Set("Accept", "*/*")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, failure(ctx, err, req.URL)
+		return nil, failure(ctx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -190,7 +181,7 @@ func (f *Fetcher) get(ctx context.Context, r Request) (*Response, error) {
 	}
 	body, err := readBody(resp, limit)
 	if err != nil || ctx.Err() != nil {
-		return nil, failure(ctx, err, req.URL)
+		return nil, failure(ctx, err)
 	}
 	return &Response{Body: body, Header: resp.Header}, nil
 }
@@ -211,14 +202,14 @@ func readBody(resp *http.Response, limit int64) ([]byte, error) {
 			return []byte{}, nil
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%w: gzip does not decode", errResponse)
+			return nil, fmt.Errorf("read gzip header: %w", err)
 		}
 		defer zr.Close()
 		body = zr
 		resp.Header.Del("Content-Encoding")
 		resp.Header.Del("Content-Length")
 	default:
-		return nil, fmt.Errorf("%w: unsupported content encoding", errResponse)
+		return nil, errors.New("unsupported content encoding")
 	}
 	data, err := io.ReadAll(io.LimitReader(body, limit+1))
 	if err != nil {
@@ -230,67 +221,12 @@ func readBody(resp *http.Response, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// failure explains err without the URL. A request that failed once ctx was
-// done failed because of it, so the context's cause is the answer.
-func failure(ctx context.Context, err error, u *url.URL) error {
+// A request that failed once ctx was done reports the context's cause.
+func failure(ctx context.Context, err error) error {
 	if cause := context.Cause(ctx); cause != nil {
-		return cause
+		err = cause
 	}
-	return scrub(err, u)
-}
-
-// scrub drops the URL that *url.Error adds to err, and passes on only the
-// causes known never to quote a URL: network, TLS and decoding failures, and
-// this package's own. Anything else, such as a malformed Location header the
-// client quotes, is withheld.
-func scrub(err error, u *url.URL) error {
-	for {
-		ue, ok := err.(*url.Error)
-		if !ok {
-			break
-		}
-		err = ue.Err
-	}
-	if errors.Is(err, uplink.ErrDownloadAddress) {
-		return uplink.ErrDownloadAddress
-	}
-	if errors.Is(err, ErrDirectRequired) {
-		return ErrDirectRequired
-	}
-	if errors.Is(err, uplink.ErrUnavailable) {
-		return uplink.ErrUnavailable
-	}
-	if !knownCause(err) {
-		return errWithheld
-	}
-	msg := err.Error()
-	leaks := strings.Contains(msg, "://") ||
-		u.RawQuery != "" && strings.Contains(msg, u.RawQuery) ||
-		u.User != nil && strings.Contains(msg, u.User.String()) ||
-		len(u.Path) > 1 && strings.Contains(msg, u.Path)
-	if leaks {
-		return errWithheld
-	}
-	return err
-}
-
-func knownCause(err error) bool {
-	var (
-		op        *net.OpError
-		dns       *net.DNSError
-		verify    *tls.CertificateVerificationError
-		record    tls.RecordHeaderError
-		alert     tls.AlertError
-		unknownCA x509.UnknownAuthorityError
-		host      x509.HostnameError
-		invalid   x509.CertificateInvalidError
-		corrupt   flate.CorruptInputError
-	)
-	return errors.Is(err, ErrTooLarge) || errors.Is(err, ErrInsecure) || errors.Is(err, errResponse) ||
-		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, gzip.ErrHeader) || errors.Is(err, gzip.ErrChecksum) ||
-		errors.As(err, &op) || errors.As(err, &dns) || errors.As(err, &verify) || errors.As(err, &record) ||
-		errors.As(err, &alert) || errors.As(err, &unknownCA) || errors.As(err, &host) || errors.As(err, &invalid) ||
-		errors.As(err, &corrupt)
+	return httpcause.WithoutURL(err)
 }
 
 // CheckURL reports whether raw is a URL the daemon will download: https,

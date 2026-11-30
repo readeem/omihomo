@@ -22,7 +22,6 @@ import (
 const (
 	// maxProviders bounds the providers one subscription has downloaded.
 	maxProviders = 64
-	addGap       = time.Minute
 	// A refresh that gets no answer is retried after retryFirst, doubling
 	// up to the subscription's interval. One the server refuses, or whose
 	// content is unusable, waits a whole interval, asked for or not.
@@ -191,20 +190,9 @@ func (d *server) addSubscription(ctx context.Context, url string) (any, *protoco
 	if taken {
 		return nil, fail(protocol.CodeConflict, "a subscription with this URL is already added")
 	}
-	now := d.cfg.now()
-	for u, at := range d.addAsked {
-		if now.Sub(at) >= addGap {
-			delete(d.addAsked, u)
-		}
-	}
-	if at, ok := d.addAsked[url]; ok {
-		return nil, fail(protocol.CodeConflict, "this URL was asked %s ago; try again in %s",
-			now.Sub(at).Round(time.Second), at.Add(addGap).Sub(now).Round(time.Second))
-	}
 	if initial {
 		ctx = context.WithValue(ctx, initialDownload{}, true)
 	}
-	d.addAsked[url] = now
 	dl, derr := d.download(ctx, "(new)", url)
 	if derr != nil {
 		return nil, derr.err
@@ -212,7 +200,7 @@ func (d *server) addSubscription(ctx context.Context, url string) (any, *protoco
 
 	d.opMu.Lock()
 	defer d.opMu.Unlock()
-	now = d.cfg.now()
+	now := d.cfg.now()
 	usage := profile.ReadUsage(dl.header)
 	sub := state.Subscription{ID: state.NewID(), URL: url, UpdatedAt: ms(now), LastAttempt: ms(now),
 		IntervalSeconds: int64(profile.Interval(dl.header) / time.Second),
@@ -340,12 +328,7 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 	if i < 0 {
 		return nil, fail(protocol.CodeNotFound, "the subscription was removed meanwhile")
 	}
-	if now := ms(d.cfg.now()); manual {
-		if sub.HeldUntil > now {
-			return nil, fail(protocol.CodeConflict, "%s cannot be asked again until %s",
-				sub.Name, time.UnixMilli(sub.HeldUntil).Format(time.DateTime))
-		}
-	} else if nextUpdate(sub) > now {
+	if !manual && nextUpdate(sub) > ms(d.cfg.now()) {
 		return nil, nil
 	}
 
@@ -410,7 +393,7 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 	}
 	usage := profile.ReadUsage(dl.header)
 	if err := d.updateSub(id, func(s *state.Subscription) {
-		s.UpdatedAt, s.LastAttempt, s.RetryAt, s.HeldUntil, s.LastError = ms(now), ms(now), 0, 0, ""
+		s.UpdatedAt, s.LastAttempt, s.RetryAt, s.LastError = ms(now), ms(now), 0, ""
 		s.IntervalSeconds = int64(profile.Interval(dl.header) / time.Second)
 		s.Upload, s.Download, s.Total, s.Expire = usage.Upload, usage.Download, usage.Total, usage.Expire
 		sub = *s
@@ -453,10 +436,7 @@ func (d *server) failRefresh(sub state.Subscription, now time.Time, interval tim
 	}
 	wait = max(wait, retryAfter)
 	if err := d.updateSub(sub.ID, func(s *state.Subscription) {
-		s.LastAttempt, s.RetryAt, s.LastError = ms(now), ms(now.Add(wait)), why
-		if answered {
-			s.HeldUntil = s.RetryAt
-		}
+		s.LastAttempt, s.RetryAt, s.LastError = ms(now), max(s.RetryAt, ms(now.Add(wait))), why
 	}); err != nil {
 		d.log.Error("record a failed refresh", "subscription", sub.Name, "err", err.Message)
 	}

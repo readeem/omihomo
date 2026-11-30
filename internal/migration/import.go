@@ -239,8 +239,7 @@ func requestState(root *os.Root, sub *state.Subscription) error {
 		return errors.New("requests are paused; resolve access and use the old CLI's sub resume command, or remove the subscription before upgrading")
 	}
 	sub.LastAttempt = *old.AttemptedAt * 1000
-	sub.HeldUntil = *old.ManualAfter * 1000
-	sub.RetryAt = max(*old.AutomaticAfter*1000, sub.HeldUntil)
+	sub.RetryAt = max(*old.AutomaticAfter, *old.ManualAfter) * 1000
 	return nil
 }
 

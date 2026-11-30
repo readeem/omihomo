@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -70,7 +71,7 @@ func runSelectionExport(cmd *exec.Cmd, body []byte) (map[string]string, error) {
 	cmd.Stdout = &exportOutput{out: &output, left: migration.MaxSelectionExport}
 	cmd.Stderr = &exportOutput{out: io.Discard, left: 16 << 10}
 	if err := cmd.Run(); err != nil {
-		return nil, errors.New("old selection cache export failed; cache may be corrupt or exceed limits")
+		return nil, fmt.Errorf("export old selection cache: %w", err)
 	}
 	var selected map[string]string
 	if err := json.Unmarshal(output.Bytes(), &selected); err != nil {

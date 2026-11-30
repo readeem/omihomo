@@ -151,7 +151,6 @@ type server struct {
 	// refreshMu serializes downloads, so one subscription is never fetched
 	// twice at once. It is taken before opMu.
 	refreshMu     sync.Mutex
-	addAsked      map[string]time.Time
 	refreshCancel context.CancelFunc // guarded by mu; automatic refreshes only
 	refreshPauses int                // guarded by mu; pending stop or disable operations
 
@@ -219,7 +218,6 @@ func New(c core.Core, opts ...ConfigOpt) (Daemon, error) {
 		downloads:  map[string]*pendingDownload{},
 		state:      protocol.StateStopped,
 		sessions:   map[*session]struct{}{},
-		addAsked:   map[string]time.Time{},
 		lastPushed: map[string][]byte{},
 	}
 	if cfg.transport == nil {

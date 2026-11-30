@@ -161,7 +161,7 @@ func TestImportPreservesRequestDeadlines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := subs.List[0]; s.LastAttempt != 1791633700000 || s.RetryAt != 4102444800000 || s.HeldUntil != 4102444700000 {
+	if s := subs.List[0]; s.LastAttempt != 1791633700000 || s.RetryAt != 4102444800000 {
 		t.Fatalf("request limits lost: %+v", s)
 	}
 	if saved, err := os.ReadFile(filepath.Join(source, name)); err != nil || string(saved) != body {
