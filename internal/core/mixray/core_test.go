@@ -1012,6 +1012,32 @@ func TestDNSDestination(t *testing.T) {
 	}
 	lookup("compatible.example", true)
 
+	beforeExit := requests.Load()
+	var exitCalls atomic.Int32
+	exit := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			exitCalls.Add(1)
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer exit.Close()
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Exit", Type: "http",
+		Options: map[string]any{"server": "127.0.0.1", "port": exit.Listener.Addr().(*net.TCPAddr).Port, "dialer-proxy": "Proxy"}})
+	cfg.ActiveExit = "Exit"
+	if err := c.Apply(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	lookup("through-exit.example", false)
+	if exitCalls.Load() == 0 || requests.Load() != beforeExit {
+		t.Fatal("following the global route bypassed the configured exit")
+	}
+	cfg.DNSDestination = "Proxy"
+	if err := c.Apply(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	lookup("explicit-primary.example", true)
+	cfg.ActiveExit = ""
+
 	cfg.DNSDestination = "Dead"
 	if err := c.Apply(t.Context(), cfg); err != nil {
 		t.Fatal(err)

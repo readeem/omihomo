@@ -181,6 +181,7 @@ ColumnLayout {
         }
 
         InlineAction {
+          objectName: "addExit"
           theme: view.theme
           visible: view.panel.configsReady && view.panel.exitsChipMode
           anchors.verticalCenter: parent.verticalCenter
@@ -195,6 +196,7 @@ ColumnLayout {
     }
 
     InlineAction {
+      objectName: "showExits"
       theme: view.theme
       Layout.alignment: Qt.AlignVCenter
       iconText: "󰌷"
@@ -328,16 +330,18 @@ ColumnLayout {
     objectName: "exitForm"
     panel: view.panel
     section: "exitName"
-    visible: view.exitFormOpen
+    visible: view.exitFormOpen && !exitPickerDock.visible
     field.placeholderText: "Exit name"
     onAccepted: view.saveExitForm()
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.space(8)
+      uniformCellSizes: true
+      spacing: Style.space(3)
 
       Selector {
         id: exitSubPicker
+        objectName: "exitSubscription"
         panel: view.panel
         section: "exitSub"
         pickerHost: exitPickerDock
@@ -346,21 +350,22 @@ ColumnLayout {
           return { value: s.name, label: s.name, description: s.active ? "active" : "" }
         })
         value: view.exitFormSub
-        Layout.maximumWidth: view.width / 2 - parent.spacing
+        Layout.fillWidth: true
         onSelected: function(value) { view.selectExitSub(value) }
       }
-
-      Item { Layout.fillWidth: true }
 
       PanelText {
         theme: view.theme
         visible: !exitConfigPicker.visible
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignHCenter
         text: view.exitFormLoading ? "Loading configs…" : "No configs"
         color: view.theme.dim
       }
 
       Selector {
         id: exitConfigPicker
+        objectName: "exitConfig"
         visible: !view.exitFormLoading && view.exitFormConfigs.length > 0
         panel: view.panel
         section: "exitConfig"
@@ -370,7 +375,7 @@ ColumnLayout {
           return { value: c.name, label: c.name, description: c.label }
         })
         value: view.exitFormConfig
-        Layout.maximumWidth: view.width / 2 - parent.spacing
+        Layout.fillWidth: true
         onSelected: function(value) { view.exitFormConfig = value }
       }
     }

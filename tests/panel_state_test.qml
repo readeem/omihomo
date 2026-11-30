@@ -262,7 +262,43 @@ ShellRoot {
           Style.spacingScaleWithFont = testRoot.savedSpacingScaleWithFont
         } },
       { then: function() { testRoot.key(Qt.Key_Escape) } },
-      { until: function() { return panel.editing === null }, then: function() { panel.openView("rules") } },
+      { name: "open the exit form", until: function() {
+          return panel.editing === null && panel.service.subscriptions.length > 0
+        }, then: function() {
+          testRoot.findObject(panel, "showExits").clicked()
+          testRoot.findObject(panel, "addExit").clicked()
+        } },
+      { name: "exit form selectors", until: function() {
+          return testRoot.findObject(panel, "exitConfig") !== null
+        }, then: function() {
+          var form = testRoot.findObject(panel, "exitForm")
+          var sub = testRoot.findObject(panel, "exitSubscription")
+          var config = testRoot.findObject(panel, "exitConfig")
+          var gap = config.x - sub.x - sub.width
+          t.check(Math.abs(sub.width - config.width) <= 1, true, "both selectors share the available width equally")
+          t.check(sub.x === 0 && Math.abs(config.x + config.width - form.width) <= 1 && gap <= Style.space(4),
+            true, "selectors reach both edges with a small gap")
+          panel.focusRow("exitSub")
+          panel.activateCursor()
+        } },
+      { name: "exit subscription picker", then: function() {
+          t.check(panel.activeSelector && panel.activeSelector.section, "exitSub", "subscription picker is active")
+          t.check(testRoot.findObject(panel, "exitForm"), null, "the subscription picker replaces the form")
+          testRoot.key(Qt.Key_Escape)
+        } },
+      { name: "exit config picker", then: function() {
+          t.check(testRoot.findObject(panel, "exitForm") !== null, true, "Escape restores the form")
+          panel.focusRow("exitConfig")
+          panel.activateCursor()
+          t.check(panel.activeSelector && panel.activeSelector.section, "exitConfig", "config picker is active")
+          t.check(testRoot.findObject(panel, "exitForm"), null, "the config picker replaces the form")
+          var labels = panel.activeSelector ? panel.activeSelector.filtered.map(choice => choice.description) : []
+          t.check(["REALITY", "WebSocket", "XHTTP"].every(label => labels.includes(label)), true,
+            "config choices retain the same transport labels as Configs")
+          testRoot.key(Qt.Key_Escape)
+          testRoot.key(Qt.Key_Escape)
+          panel.openView("rules")
+        } },
       { then: function() {
           panel.focusRow("ruleTest")
           panel.activateCursor()

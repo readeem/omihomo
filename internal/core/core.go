@@ -37,7 +37,7 @@ type Config struct {
 	PrimaryGroup string
 	// ActiveExit routes GLOBAL through the named exit instead of PrimaryGroup.
 	ActiveExit string
-	// Empty follows GLOBAL; an unavailable explicit destination rejects the config.
+	// Empty follows the global route; an unavailable explicit destination rejects the config.
 	DNSDestination string
 	// TUNBypass is the address space TUN routes around.
 	TUNBypass []netip.Prefix
@@ -65,6 +65,26 @@ type Proxy struct {
 	Name    string
 	Type    string
 	Options map[string]any
+}
+
+func (p Proxy) Label() string {
+	if p.Type != "vless" {
+		return ""
+	}
+	network, _ := p.Options["network"].(string)
+	switch network {
+	case "xhttp":
+		return "XHTTP"
+	case "ws":
+		return "WebSocket"
+	case "grpc":
+		return "gRPC"
+	}
+	reality, _ := p.Options["reality-opts"].(map[string]any)
+	if key, _ := reality["public-key"].(string); key != "" {
+		return "REALITY"
+	}
+	return ""
 }
 
 // revisionKey keeps a revision from confirming a guessed credential.

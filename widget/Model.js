@@ -121,7 +121,7 @@ function readSubscriptionConfigs(data) {
     var entry = list[i]
     if (!entry || text(entry.name) === "") continue
     var type = text(entry.type)
-    out.push({ name: text(entry.name), type: type, label: protocolLabel(type) })
+    out.push({ name: text(entry.name), type: type, label: text(entry.label) || protocolLabel(type) })
   }
   return out
 }

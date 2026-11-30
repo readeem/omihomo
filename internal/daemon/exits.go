@@ -185,7 +185,7 @@ func (d *server) subscriptionConfigs(name string) (any, *protocol.Error) {
 	}
 	configs := make([]protocol.SubscriptionConfig, 0, len(p.Proxies))
 	for _, px := range p.Proxies {
-		configs = append(configs, protocol.SubscriptionConfig{Name: px.Name, Type: px.Type})
+		configs = append(configs, protocol.SubscriptionConfig{Name: px.Name, Type: px.Type, Label: px.Label()})
 	}
 	return protocol.SubscriptionConfigList{Configs: configs}, nil
 }

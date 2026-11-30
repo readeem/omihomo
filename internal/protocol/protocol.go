@@ -259,8 +259,9 @@ type ExitStatus struct {
 }
 
 type SubscriptionConfig struct {
-	Name string `json:"name"`
-	Type string `json:"type"`
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Label string `json:"label,omitempty"`
 }
 
 type SubscriptionConfigList struct {

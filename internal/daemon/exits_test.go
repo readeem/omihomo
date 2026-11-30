@@ -24,7 +24,7 @@ rules:
 `
 	exitYAML := `
 proxies:
-  - {name: Static-NL, type: vless, server: 203.0.113.10, port: 443, uuid: 92d696db-0166-464e-91bb-b65f72b3d665}
+  - {name: Static-NL, type: vless, server: 203.0.113.10, port: 443, uuid: 92d696db-0166-464e-91bb-b65f72b3d665, network: xhttp}
   - {name: Static-US, type: ss, server: 203.0.113.11, port: 8388, cipher: aes-128-gcm, password: secret}
 proxy-groups:
   - {name: VPS, type: select, proxies: [Static-NL, Static-US]}
@@ -52,7 +52,7 @@ rules:
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionAdd, protocol.SubscriptionURLArgs{URL: srv.URL + "/exit"})
 
 	cfgs := call[protocol.SubscriptionConfigList](t, c, protocol.OpSubscriptionConfigs, protocol.NameArgs{Name: "ExitSub"})
-	if len(cfgs.Configs) != 2 || cfgs.Configs[0].Name != "Static-NL" || cfgs.Configs[0].Type != "vless" ||
+	if len(cfgs.Configs) != 2 || cfgs.Configs[0].Name != "Static-NL" || cfgs.Configs[0].Type != "vless" || cfgs.Configs[0].Label != "XHTTP" ||
 		cfgs.Configs[1].Name != "Static-US" || cfgs.Configs[1].Type != "ss" {
 		t.Fatalf("subscription configs = %+v", cfgs.Configs)
 	}
