@@ -194,8 +194,7 @@ func (a *app) root() *ffcli.Command {
 		a.ruleCommand(),
 		a.groupCommand(),
 		a.connCommand(),
-		a.call("egress", "omihomo egress [--pretty]", "show where traffic leaves the proxy",
-			nargs(0, protocol.OpEgress, nil)),
+		a.egressCommand(),
 		a.watchCommand(),
 		a.versionCommand(),
 		a.preflightCommand(),
@@ -541,6 +540,16 @@ func (a *app) groupCommand() *ffcli.Command {
 				return protocol.OpDelayTest, protocol.DelayArgs{Group: rest[0], Proxies: rest[1:]}, nil
 			}),
 	)
+}
+
+func (a *app) egressCommand() *ffcli.Command {
+	var global *bool
+	cmd := a.call("egress", "omihomo egress [--pretty] [--global]", "show where traffic leaves the proxy",
+		nargs(0, protocol.OpEgress, func([]string) any {
+			return protocol.EgressArgs{Global: *global}
+		}))
+	global = cmd.FlagSet.Bool("global", false, "check the global route")
+	return cmd
 }
 
 func (a *app) connCommand() *ffcli.Command {

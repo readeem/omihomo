@@ -15,7 +15,7 @@ const (
 	// Version is bumped on any change an older peer would misread. A client
 	// that gets a different version from Hello must not send requests; the
 	// widget offers the update that moves both.
-	Version = 11
+	Version = 12
 
 	// MaxLine bounds one message in either direction, newline excluded.
 	MaxLine = 1 << 20
@@ -439,6 +439,7 @@ type Connection struct {
 	DestinationIP   string        `json:"destination_ip"`
 	DestinationPort int           `json:"destination_port"`
 	Chain           string        `json:"chain"`
+	Hop             string        `json:"hop,omitempty"`
 	Rule            string        `json:"rule"`
 	Upload          int64         `json:"upload"`
 	Download        int64         `json:"download"`
@@ -477,6 +478,7 @@ type ConnectionSummary struct {
 type ConnectionFlow struct {
 	Process  string `json:"process"`
 	Outbound string `json:"outbound"`
+	Hop      string `json:"hop,omitempty"`
 	Bytes    int64  `json:"bytes"`
 }
 
@@ -498,6 +500,7 @@ type ConnectionHistoryRow struct {
 	Destination   string        `json:"destination"`
 	Network       string        `json:"network"`
 	Outbound      string        `json:"outbound"`
+	Hop           string        `json:"hop,omitempty"`
 	Rule          string        `json:"rule"`
 	Blocked       bool          `json:"blocked,omitempty"`
 	Count         uint64        `json:"count"`
@@ -519,16 +522,19 @@ type Traffic struct {
 }
 
 // EgressArgs can pin the check to a group member. Empty follows routing rules.
+// Global checks GLOBAL and measures the named member separately, if supplied.
 type EgressArgs struct {
-	Group string `json:"group"`
-	Proxy string `json:"proxy"`
+	Group  string `json:"group"`
+	Proxy  string `json:"proxy"`
+	Global bool   `json:"global,omitempty"`
 }
 
 // Egress reports the preferred address (IPv4 if available) and its latency.
 type Egress struct {
-	IP      string `json:"ip"`
-	IPv6    string `json:"ipv6,omitempty"`
-	Latency int    `json:"latency"` // milliseconds
+	IP      string  `json:"ip"`
+	IPv6    string  `json:"ipv6,omitempty"`
+	Latency int     `json:"latency"` // milliseconds
+	Hop     *Egress `json:"hop,omitempty"`
 }
 
 type PendingDownload struct {

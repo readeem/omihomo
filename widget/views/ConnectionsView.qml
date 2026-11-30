@@ -43,7 +43,7 @@ ColumnLayout {
 
     PanelText {
       theme: view.theme
-      text: "process → config"
+      text: view.panel.flows.hops.length > 0 ? "process → hop → exit" : "process → exit"
       color: view.theme.faint
     }
   }
@@ -54,7 +54,7 @@ ColumnLayout {
     hot: view.hotFlow
     Layout.fillWidth: true
     Layout.preferredHeight: Math.max(Style.space(44),
-      Style.space(22) * Math.max(view.panel.flows.sources.length, view.panel.flows.targets.length))
+      Style.space(22) * Math.max(view.panel.flows.sources.length, Math.min(6, view.panel.flows.hops.length), view.panel.flows.targets.length))
   }
 
   PanelText {

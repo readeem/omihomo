@@ -55,7 +55,7 @@ function connections() {
     if (!c.upload && !c.download) continue
     const process = other.has(c.process) ? "" : c.process || "unknown"
     const key = process + "\0" + c.chain
-    if (!flows.has(key)) flows.set(key, { process, outbound: c.chain, bytes: 0 })
+    if (!flows.has(key)) flows.set(key, { process, outbound: c.chain, hop: c.hop, bytes: 0 })
     flows.get(key).bytes += c.upload + c.download
     upload += c.upload
     download += c.download
@@ -69,7 +69,7 @@ function connections() {
 function connectionHistory() {
   const rows = allConnections.filter(c => closed.has(c.id) && !cleared.has(c.id)).map((c, i) => ({
     id: i + 2, destination: (c.host || c.destination_ip) + ":" + c.destination_port, process: c.process,
-    network: c.network, inbound: c.inbound, process_status: c.process_status, outbound: c.chain, rule: c.rule, count: 1, upload: c.upload, download: c.download,
+    network: c.network, inbound: c.inbound, process_status: c.process_status, outbound: c.chain, hop: c.hop, rule: c.rule, count: 1, upload: c.upload, download: c.download,
     last_at: Date.now() - c.age * 1000
   }))
   return { session: status.started_at || 1, revision: logRevision, cleared_at: logClearedAt, rows: blocked.concat(rows.reverse()) }
@@ -192,11 +192,13 @@ const ops = {
   },
   "settings.apply": (args) => {
     if (args.settings.core && !status.core_choices.includes(args.settings.core)) return fail("invalid", "unknown core")
-    const { mode, tun, tun_redirect, tailscale, tailnet_proxy, primary_group, dns_destination } = args.settings
+    const { mode, tun, tun_redirect, tailscale, tailnet_proxy, primary_group, dns_destination, active_exit, exits } = args.settings
     if (!["rule", "global", "direct"].includes(mode)) return fail("invalid", `unknown mode ${mode}`)
     if (primary_group !== "" && !findGroup(primary_group)) return fail("not_found", `no group ${primary_group}`)
     Object.assign(status, { dns_destination: dns_destination || "", mode, tun, tun_redirect, tailscale, tailnet_proxy, primary_group: primary_group || "Proxy" })
     if (args.settings.core) status.core = args.settings.core
+    status.active_exit = active_exit || ""
+    status.exits = (exits || []).map(exit => ({ ...exit, available: true }))
     status.omihomo_rules_disabled = args.settings.omihomo_rules_disabled === true
     status.subscription_rules_disabled = args.settings.subscription_rules_disabled === true
     status.subscription_updates = args.settings.subscription_updates !== false
@@ -248,9 +250,18 @@ const ops = {
     push("connections")
     return { result: {} }
   },
-  "egress.check": () => ({ result: {
-    ip: "203.0.113.47", ipv6: "2001:db8:1234:abcd:5678:ef01:2345:6789", latency: 85
-  } }),
+  "egress.check": args => {
+    const hop = { ip: "203.0.113.47", ipv6: "2001:db8:1234:abcd:5678:ef01:2345:6789", latency: 85 }
+    if (!args?.global) return { result: hop }
+    const egress = status.active_exit ? { ip: "198.51.100.12", latency: 112 } : hop
+    return { result: { ...egress, hop } }
+  },
+  "subscriptions.configs": args => {
+    if (!findSubscription(args.name)) return fail("not_found", "no such subscription")
+    const configs = groups.groups.flatMap(group => group.members)
+      .filter(member => member.type !== "direct" && !findGroup(member.name))
+    return { result: { configs: [...new Map(configs.map(member => [member.name, member])).values()] } }
+  },
   "subscriptions.add": (args) => later(600, () => {
     let name
     try { name = new URL(args.url).hostname } catch (e) {}
@@ -307,7 +318,7 @@ net.createServer((client) => {
   clients.add(client)
   client.on("close", () => clients.delete(client))
   client.on("error", () => {})
-  send(client, { type: "hello", protocol: 11, version: "v1.0.0" })
+  send(client, { type: "hello", protocol: 12, version: "v1.0.0" })
   let buffer = ""
   client.on("data", (chunk) => {
     buffer += chunk

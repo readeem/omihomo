@@ -37,14 +37,14 @@ var (
 )
 
 type Key struct {
-	Process, Destination, Network, Inbound, Outbound, Rule string
-	ProcessStatus                                          protocol.ProcessStatus
-	ProcessReason                                          protocol.ProcessReason
-	Blocked                                                bool
+	Process, Destination, Network, Inbound, Outbound, Hop, Rule string
+	ProcessStatus                                               protocol.ProcessStatus
+	ProcessReason                                               protocol.ProcessReason
+	Blocked                                                     bool
 }
 
 func (k Key) size() int {
-	return len(k.Process) + len(k.Destination) + len(k.Network) + len(k.Inbound) + len(k.Outbound) + len(k.Rule) + len(k.ProcessStatus) + len(k.ProcessReason)
+	return len(k.Process) + len(k.Destination) + len(k.Network) + len(k.Inbound) + len(k.Outbound) + len(k.Hop) + len(k.Rule) + len(k.ProcessStatus) + len(k.ProcessReason)
 }
 
 type counts struct {
@@ -61,7 +61,7 @@ type row struct {
 func (r row) entry() protocol.ConnectionHistoryRow {
 	return protocol.ConnectionHistoryRow{ID: r.id, Process: r.key.Process, Destination: r.key.Destination, Network: r.key.Network,
 		Inbound: r.key.Inbound, ProcessStatus: r.key.ProcessStatus, ProcessReason: r.key.ProcessReason,
-		Outbound: r.key.Outbound, Rule: r.key.Rule, Blocked: r.key.Blocked, Count: r.n, Upload: r.up, Download: r.down, LastAt: r.last}
+		Outbound: r.key.Outbound, Hop: r.key.Hop, Rule: r.key.Rule, Blocked: r.key.Blocked, Count: r.n, Upload: r.up, Download: r.down, LastAt: r.last}
 }
 
 // History owns one proxy session. It retains the first rows in memory and
@@ -454,15 +454,24 @@ func (h *History) Page(ctx context.Context, args protocol.ConnectionHistoryArgs)
 	return out, nil
 }
 
-type flowKey struct{ process, outbound string }
+func (h *History) Hop(id string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.live[id].key.Hop
+}
+
+type flowKey struct{ process, outbound, hop string }
 
 func connectionFlow(key Key) flowKey {
-	flow := flowKey{key.Process, key.Outbound}
+	flow := flowKey{key.Process, key.Outbound, key.Hop}
 	if len(flow.process) > maxFlowName {
 		flow.process = ""
 	}
 	if len(flow.outbound) > maxFlowName {
 		flow.outbound = ""
+	}
+	if len(flow.hop) > 128 {
+		flow.hop = ""
 	}
 	return flow
 }
@@ -489,7 +498,8 @@ func summarizeFlows(closed, live, rejections map[flowKey]int64) []protocol.Conne
 			keepProcess[name] = true
 		}
 	}
-	folded := make(map[flowKey]int64)
+	type endpoints struct{ process, outbound string }
+	folded := make(map[endpoints]protocol.ConnectionFlow)
 	for _, flows := range []map[flowKey]int64{closed, live, rejections} {
 		for key, n := range flows {
 			if !keepProcess[key.process] {
@@ -498,12 +508,21 @@ func summarizeFlows(closed, live, rejections map[flowKey]int64) []protocol.Conne
 			if n > 0 && !keepOutbound[key.outbound] {
 				key.outbound = ""
 			}
-			folded[key] += n
+			pair := endpoints{key.process, key.outbound}
+			flow, exists := folded[pair]
+			if !exists {
+				flow = protocol.ConnectionFlow{Process: key.process, Outbound: key.outbound, Hop: key.hop}
+			}
+			if flow.Hop != key.hop {
+				flow.Hop = ""
+			}
+			flow.Bytes += n
+			folded[pair] = flow
 		}
 	}
 	out := make([]protocol.ConnectionFlow, 0, len(folded))
-	for key, n := range folded {
-		out = append(out, protocol.ConnectionFlow{Process: key.process, Outbound: key.outbound, Bytes: n})
+	for _, flow := range folded {
+		out = append(out, flow)
 	}
 	slices.SortFunc(out, func(a, b protocol.ConnectionFlow) int {
 		if order := cmp.Compare(a.Process, b.Process); order != 0 {

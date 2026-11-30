@@ -1,18 +1,20 @@
 import QtQuick
 import qs.Commons
+import qs.Ui
 import "../Model.js" as Model
 
 Canvas {
   id: diagram
 
   required property Theme theme
-  property var flows: ({ sources: [], targets: [], links: [] })
+  property var flows: ({ sources: [], hops: [], targets: [], links: [] })
   // The displayed link for the stack under the cursor, or null.
   property var hot: null
 
   readonly property real pad: Style.space(14)
   readonly property real sourceX: Style.space(86)
   readonly property real targetX: width - Style.space(96)
+  readonly property real hopX: (sourceX + targetX) / 2
 
   function rowY(index, count) {
     return count < 2 ? height / 2 : pad + index * (height - pad * 2) / (count - 1)
@@ -42,6 +44,34 @@ Canvas {
       y: diagram.rowY(index, diagram.flows.sources.length) - height / 2
       text: modelData.name || "other"
       color: diagram.isHot(modelData.name, undefined) ? diagram.theme.accent : diagram.theme.foreground
+    }
+  }
+
+  Repeater {
+    model: diagram.flows.hops
+    Item {
+      id: hop
+      required property var modelData
+      required property int index
+      width: Style.space(16)
+      height: 14
+      x: diagram.hopX - width / 2
+      y: diagram.rowY(index, diagram.flows.hops.length) - height / 2
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: 4
+        height: parent.height
+        color: hover.hovered || (diagram.hot && diagram.hot.hop === hop.modelData.name)
+          ? diagram.theme.accent : diagram.theme.foreground
+      }
+
+      HoverHandler { id: hover }
+      PanelToolTip {
+        visible: hover.hovered
+        text: hop.modelData.name
+        fontFamily: diagram.theme.fontFamily
+      }
     }
   }
 
@@ -82,9 +112,14 @@ Canvas {
     ctx.reset()
     var sources = flows.sources
     var targets = flows.targets
+    var hops = flows.hops
     function indexOf(nodes, name) {
       for (let n = 0; n < nodes.length; n++) if (nodes[n].name === name) return n
       return -1
+    }
+    function bend(x1, y1, x2, y2) {
+      const middle = (x1 + x2) / 2
+      ctx.bezierCurveTo(middle, y1, middle, y2, x2, y2)
     }
     var i
     var links = flows.links.slice().sort(function(a, b) {
@@ -96,10 +131,16 @@ Canvas {
       const link = links[i]
       const y1 = rowY(indexOf(sources, link.source), sources.length)
       const y2 = rowY(indexOf(targets, link.target), targets.length)
-      const middle = (sourceX + targetX) / 2
       ctx.beginPath()
       ctx.moveTo(sourceX + 4, y1)
-      ctx.bezierCurveTo(middle, y1, middle, y2, targetX - 4, y2)
+      if (link.hop) {
+        const hy = rowY(indexOf(hops, link.hop), hops.length)
+        bend(sourceX + 4, y1, hopX - 2, hy)
+        ctx.moveTo(hopX + 2, hy)
+        bend(hopX + 2, hy, targetX - 4, y2)
+      } else {
+        bend(sourceX + 4, y1, targetX - 4, y2)
+      }
       ctx.lineWidth = Math.max(1.5, Math.min(12, 3.5 * Math.log(Math.max(1, link.bytes / 2e4)) / Math.LN10))
       ctx.strokeStyle = theme.css(isHot(link.source, link.target) ? theme.accent : muted)
       ctx.stroke()

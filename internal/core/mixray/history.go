@@ -17,6 +17,9 @@ func (c *Core) observeConnection() func(*statistic.TrackerInfo) func() {
 	if history == nil {
 		return nil
 	}
+	c.mu.Lock()
+	hops := c.current.hops
+	c.mu.Unlock()
 	return func(info *statistic.TrackerInfo) func() {
 		m := info.Metadata
 		host := m.RuleHost()
@@ -35,7 +38,7 @@ func (c *Core) observeConnection() func(*statistic.TrackerInfo) func() {
 		finish := history.Start(info.UUID.String(), connlog.Key{
 			Process: name, ProcessStatus: status, ProcessReason: reason, Inbound: strings.ToLower(m.Type.String()),
 			Destination: net.JoinHostPort(host, strconv.Itoa(int(m.DstPort))),
-			Network:     m.NetWork.String(), Outbound: outbound, Rule: rule, Blocked: isBlocked(outbound),
+			Network:     m.NetWork.String(), Outbound: outbound, Hop: hops[outbound], Rule: rule, Blocked: isBlocked(outbound),
 		}, func() (int64, int64) { return info.UploadTotal.Load(), info.DownloadTotal.Load() }, info.MultipleDestinations.Load)
 		if finish != nil {
 			info.Session.Store(history.Session())

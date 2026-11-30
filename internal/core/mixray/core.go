@@ -251,6 +251,7 @@ type runtime struct {
 	rules   []protocol.Rule
 	groups  []string
 	members map[string]protocol.Proxy
+	hops    map[string]string
 }
 
 func prepare(cfg core.Config) (*runtime, error) {
@@ -262,7 +263,14 @@ func prepare(cfg core.Config) (*runtime, error) {
 	if err != nil {
 		return nil, err
 	}
+	var hops map[string]string
 	for name, proxy := range parsed.Proxies {
+		if hop := proxy.ProxyInfo().DialerProxy; hop != "" {
+			if hops == nil {
+				hops = make(map[string]string)
+			}
+			hops[name] = hop
+		}
 		parsed.Proxies[name] = sniffedProxy{Proxy: proxy}
 	}
 	if cfg.DNSDestination != "" {
@@ -292,7 +300,7 @@ func prepare(cfg core.Config) (*runtime, error) {
 			return nil, fmt.Errorf("rule set %q: %d of its %d lines do not parse", rs.Name, want-got, want)
 		}
 	}
-	rt := &runtime{cfg: cfg, parsed: parsed, rules: rules, members: map[string]protocol.Proxy{
+	rt := &runtime{cfg: cfg, parsed: parsed, rules: rules, hops: hops, members: map[string]protocol.Proxy{
 		"DIRECT": {Type: "direct"}, "REJECT": {Type: "reject"}, "REJECT-DROP": {Type: "reject-drop"},
 		"PASS": {Type: "pass"}, "COMPATIBLE": {Type: "compatible"},
 	}}
@@ -738,9 +746,10 @@ func (c *Core) Connections(ctx context.Context) (protocol.Connections, error) {
 	var rowBytes int
 	for _, info := range infos[:min(len(infos), core.MaxConnections)] {
 		conn := connection(info)
+		conn.Hop = history.Hop(conn.ID)
 		// Reserve room for the session summary and worst-case JSON escaping.
 		size := 384 + 6*(len(conn.ID)+len(conn.Network)+len(conn.Inbound)+len(conn.Host)+len(conn.Process)+
-			len(conn.SourceIP)+len(conn.DestinationIP)+len(conn.Chain)+len(conn.Rule)+len(conn.ProcessStatus)+len(conn.ProcessReason))
+			len(conn.SourceIP)+len(conn.DestinationIP)+len(conn.Chain)+len(conn.Hop)+len(conn.Rule)+len(conn.ProcessStatus)+len(conn.ProcessReason))
 		if size > protocol.MaxLine/2 {
 			continue
 		}

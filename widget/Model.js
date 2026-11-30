@@ -538,6 +538,7 @@ function readConnections(data, nowMs) {
       processStatus: text(entry.process_status),
       processReason: text(entry.process_reason),
       chain: text(entry.chain),
+      hop: text(entry.hop),
       rule: text(entry.rule),
       upload: number(entry.upload, 0),
       download: number(entry.download, 0),
@@ -553,7 +554,7 @@ function stackConnections(list) {
   var stacks = []
   for (var i = 0; i < list.length; i++) {
     var entry = list[i]
-    var key = JSON.stringify([entry.process, entry.host, entry.network, entry.chain, entry.rule,
+    var key = JSON.stringify([entry.process, entry.host, entry.network, entry.chain, entry.hop, entry.rule,
       entry.inbound, entry.processStatus, entry.processReason])
     var stack = byKey[key]
     if (!stack) {
@@ -574,7 +575,7 @@ function readConnectionHistory(rows) {
   return rows.map(function(row) {
     return { key: "history:" + row.id, id: row.id, host: row.destination, process: row.process,
       inbound: text(row.inbound), processStatus: text(row.process_status), processReason: text(row.process_reason),
-      network: text(row.network).toUpperCase(), chain: row.outbound, rule: row.rule, blocked: row.blocked,
+      network: text(row.network).toUpperCase(), chain: row.outbound, hop: text(row.hop), rule: row.rule, blocked: row.blocked,
       open: false, count: row.count, upload: row.upload, download: row.download, closedAtMs: row.last_at }
   })
 }
@@ -733,20 +734,23 @@ function ruleTargetTally(rules) {
 
 function connectionFlows(flows) {
   var bySource = dict()
+  var byHop = dict()
   var byTarget = dict()
   var links = flows.map(function(flow) {
     var source = flow.process || ""
     var target = flow.outbound || ""
+    var hop = text(flow.hop)
     bySource[source] = (bySource[source] || 0) + flow.bytes
+    if (hop !== "") byHop[hop] = (byHop[hop] || 0) + flow.bytes
     byTarget[target] = (byTarget[target] || 0) + flow.bytes
-    return { source: source, target: target, bytes: flow.bytes }
+    return { source: source, hop: hop, target: target, bytes: flow.bytes }
   })
   function nodes(totals) {
     return Object.keys(totals).map(function(name) { return { name: name, bytes: totals[name] } })
       .sort(function(a, b) { return b.bytes - a.bytes })
   }
   links.sort(function(a, b) { return b.bytes - a.bytes })
-  return { sources: nodes(bySource), targets: nodes(byTarget), links: links }
+  return { sources: nodes(bySource), hops: nodes(byHop), targets: nodes(byTarget), links: links }
 }
 
 // ---------------------------------------------------------------- formatting

@@ -15,7 +15,7 @@ ColumnLayout {
   readonly property alias bulkSelector: categoryDestination
   readonly property alias categoryField: categoryNameField
   readonly property alias testField: ruleTestField
-  readonly property alias valueField: ruleValueField
+  readonly property alias valueField: ruleForm.field
   readonly property alias selector: destination
   readonly property alias ruleList: ruleListView
 
@@ -184,11 +184,14 @@ ColumnLayout {
     Keys.onEscapePressed: view.panel.handleEscape()
   }
 
-  ColumnLayout {
+  CreationPrompt {
+    id: ruleForm
     objectName: "ruleForm"
     visible: view.panel.ruleFormOpen
-    Layout.fillWidth: true
-    spacing: Style.space(8)
+    panel: view.panel
+    section: "ruleValue"
+    field.placeholderText: view.panel.ruleType === "MATCH" ? "No value needed" : "Rule value"
+    onAccepted: view.panel.submitRuleForm()
 
     RowLayout {
       Layout.fillWidth: true
@@ -207,21 +210,6 @@ ColumnLayout {
           }
         }
       }
-    }
-
-    PanelField {
-      panel: view.panel
-      id: ruleValueField
-      theme: view.theme
-      Layout.fillWidth: true
-      foreground: view.theme.foreground
-      placeholderText: view.panel.ruleType === "MATCH" ? "No value needed" : "Rule value"
-      hasCursor: view.panel.at("ruleValue")
-      verticalPadding: Style.space(4)
-      onHoveredChanged: if (hovered) view.panel.focusRow("ruleValue")
-      onAccepted: view.panel.submitRuleForm()
-      onActiveFocusChanged: view.panel.fieldFocusChanged(ruleValueField, activeFocus)
-      Keys.onEscapePressed: view.panel.handleEscape()
     }
 
     RowLayout {

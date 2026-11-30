@@ -118,6 +118,51 @@ func TestHistoryDoesNotListDialsFromThePreviousSession(t *testing.T) {
 	}
 }
 
+func TestConnectionsReportHopAndExit(t *testing.T) {
+	release := make(chan struct{})
+	close(release)
+	upstream := socks5(t, make(chan struct{}, 1), release)
+	cfg := testConfig()
+	cfg.ActiveExit = "Home"
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Home", Type: "socks5",
+		Options: map[string]any{"server": "127.0.0.1", "port": upstream.Addr().(*net.TCPAddr).Port, "dialer-proxy": "Proxy"}})
+	cfg.Profile.Groups[0].Members = []string{"Local"}
+	c := running(t, cfg)
+	conn, err := c.DialProxy(t.Context(), "GLOBAL", "192.0.2.1:80")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(conn, "echo"); err != nil {
+		t.Fatal(err)
+	}
+	var reply [4]byte
+	if _, err := io.ReadFull(conn, reply[:]); err != nil || string(reply[:]) != "echo" {
+		t.Fatalf("chained dial: %q, %v", reply, err)
+	}
+	snapshot, err := c.Connections(t.Context())
+	if err != nil || !slices.ContainsFunc(snapshot.Connections, func(conn protocol.Connection) bool {
+		return conn.Chain == "Home" && conn.Hop == "Proxy"
+	}) {
+		t.Fatalf("open connections = %+v, %v", snapshot.Connections, err)
+	}
+	if !slices.ContainsFunc(snapshot.Summary.Flows, func(flow protocol.ConnectionFlow) bool {
+		return flow.Outbound == "Home" && flow.Hop == "Proxy" && flow.Bytes > 0
+	}) {
+		t.Fatalf("flows = %+v", snapshot.Summary.Flows)
+	}
+	if err := c.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	page, err := c.ConnectionHistory(t.Context(), protocol.ConnectionHistoryArgs{})
+	if err != nil || !slices.ContainsFunc(page.Rows, func(row protocol.ConnectionHistoryRow) bool {
+		return row.Outbound == "Home" && row.Hop == "Proxy"
+	}) {
+		t.Fatalf("history = %+v, %v", page.Rows, err)
+	}
+}
+
 func TestHistoryCountsShortRejectedConnectionsWithoutSubscribers(t *testing.T) {
 	cfg := testConfig()
 	cfg.Profile.Groups[0].Members = []string{"REJECT"}

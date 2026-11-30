@@ -820,7 +820,13 @@ func (d *server) egress(ctx context.Context, args protocol.EgressArgs) (any, *pr
 		return nil, fail(protocol.CodeNotRunning, "the proxy is not running")
 	}
 	dial := d.core.DialContext
-	if args != (protocol.EgressArgs{}) {
+	if args.Global {
+		dial = func(ctx context.Context, _, address string) (net.Conn, error) {
+			return d.core.DialProxy(ctx, "GLOBAL", address)
+		}
+	}
+	var hopDial func(context.Context, string, string) (net.Conn, error)
+	if args.Group != "" || args.Proxy != "" {
 		if err := validName("group", args.Group); err != nil {
 			return nil, err
 		}
@@ -836,13 +842,32 @@ func (d *server) egress(ctx context.Context, args protocol.EgressArgs) (any, *pr
 		}) {
 			return nil, fail(protocol.CodeNotFound, "proxy %q in group %q is unavailable", args.Proxy, args.Group)
 		}
-		dial = func(ctx context.Context, _, address string) (net.Conn, error) {
+		hopDial = func(ctx context.Context, _, address string) (net.Conn, error) {
 			return d.core.DialProxy(ctx, args.Proxy, address)
+		}
+		if !args.Global {
+			dial, hopDial = hopDial, nil
 		}
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
+	var hop protocol.Egress
+	var wg sync.WaitGroup
+	if hopDial != nil {
+		wg.Go(func() { hop, _ = d.checkEgress(ctx, hopDial) })
+	}
+	egress, err := d.checkEgress(ctx, dial)
+	wg.Wait()
+	if hop.IP != "" {
+		egress.Hop = &hop
+	} else if err != nil {
+		return nil, fail(protocol.CodeCore, "egress check failed: %v", err)
+	}
+	return egress, nil
+}
+
+func (d *server) checkEgress(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error)) (protocol.Egress, error) {
 	client := &http.Client{
 		Transport:     &http.Transport{DialContext: dial, DisableKeepAlives: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -865,7 +890,7 @@ func (d *server) egress(ctx context.Context, args protocol.EgressArgs) (any, *pr
 		ipv6.IPv6 = ipv6.IP
 		return ipv6, nil
 	default:
-		return nil, fail(protocol.CodeCore, "egress check failed: %v", errors.Join(err4, err6))
+		return protocol.Egress{}, errors.Join(err4, err6)
 	}
 }
 

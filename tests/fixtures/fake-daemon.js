@@ -5,7 +5,7 @@
 //
 //   fake-daemon.js SOCKET [--protocol N] [--refuse] [--latency MS] [--fail OP,...]
 //
-// --protocol  the version its hello announces, 10 by default
+// --protocol  the version its hello announces
 // --refuse    greet every client with `refused` and hang up
 // --latency   how long start, groups.select, delay.test and egress.check take
 // --fail      ops that answer `core_failed` instead
@@ -22,7 +22,7 @@ const net = require("node:net")
 
 const args = process.argv.slice(2)
 const socketPath = args.shift()
-const options = { protocol: 11, refuse: false, busy: 0, latency: 0, fail: new Set() }
+const options = { protocol: 12, refuse: false, busy: 0, latency: 0, fail: new Set() }
 while (args.length > 0) {
   const flag = args.shift()
   if (flag === "--protocol") options.protocol = Number(args.shift())
@@ -181,7 +181,7 @@ const ops = {
   "delay.test": (client, a) => later(() => {
     if (!running()) return failure("not_running", "the proxy is not running")
     const names = a.proxies && a.proxies.length > 0 ? a.proxies : Object.keys(delays).filter((name) => name !== a.except)
-    if (names.includes(proxy.now)) return failure("invalid", "the selected config uses the egress check")
+    if (!status.active_exit && names.includes(proxy.now)) return failure("invalid", "the selected config uses the egress check")
     if (partialDelay) {
       partialDelay = false
       return { result: { delays: {} } }
@@ -189,7 +189,7 @@ const ops = {
     const result = {}
     // A config named Fail* never answers; the rest take 91 ms.
     for (const name of names) {
-      delays[name] = name.startsWith("Fail") ? 0 : 91
+      delays[name] = status.active_exit && name === proxy.now ? 93 : name.startsWith("Fail") ? 0 : 91
       result[name] = delays[name]
     }
     push("groups", groups())
@@ -199,7 +199,10 @@ const ops = {
   "egress.check": (client, a) => later(() => {
     if (!running()) return failure("not_running", "the proxy is not running")
     if (a.group !== proxy.name || a.proxy !== proxy.now) return failure("not_found", "not the selected config")
-    return { result: { ip: "203.0.113.7", ipv6: "2001:db8:1234:abcd:5678:ef01:2345:6789", latency: egressLatency } }
+    const hop = { ip: "203.0.113.7", ipv6: "2001:db8:1234:abcd:5678:ef01:2345:6789", latency: egressLatency }
+    if (!a.global) return { result: hop }
+    if (status.active_exit) return { result: { ip: "203.0.113.8", latency: egressLatency + 30, hop } }
+    return { result: { ...hop, hop } }
   }),
   "rules.list": () => ({ result: ruleList() }),
   "subscriptions.list": () => ({ result: { subscriptions } }),

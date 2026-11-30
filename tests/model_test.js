@@ -374,10 +374,12 @@ test("remote names that shadow object prototypes stay plain data", () => {
 test("session flows retain the complete byte totals from the daemon", () => {
   const flows = Model.connectionFlows([
     { process: "steam", outbound: "DIRECT", bytes: 900 },
-    { process: "", outbound: "London 05", bytes: 500 },
+    { process: "", hop: "Proxy", outbound: "Home", bytes: 500 },
     { process: "", outbound: "Frankfurt 04", bytes: 350 }
   ])
   assert.deepEqual(flows.sources, [{ name: "steam", bytes: 900 }, { name: "", bytes: 850 }])
+  assert.deepEqual(flows.hops, [{ name: "Proxy", bytes: 500 }])
+  assert.deepEqual(flows.links[1], { source: "", hop: "Proxy", target: "Home", bytes: 500 })
   assert.equal(flows.links.reduce((sum, link) => sum + link.bytes, 0), 1750)
 })
 

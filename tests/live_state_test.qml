@@ -124,6 +124,20 @@ ShellRoot {
       } },
     { name: "selected config test", until: function() { return !svc.traceTesting }, then: function() {
         t.check(svc.configDelay("Fail"), svc.egressLatency, "the selected row shares the refreshed latency")
+        svc.call("test.status", { active_exit: "Home" })
+      } },
+    { name: "active exit", until: function() { return svc.activeExit === "Home" && !svc.traceTesting }, then: function() {
+        t.check(svc.egressIp, "203.0.113.8", "the header reports the active exit address")
+        t.check(svc.egressLatency, 77, "the header reports the path through the active exit")
+        t.check(svc.configDelay("Fail"), 47, "the selected config measures only the hop")
+        svc.testConfig("Fail")
+      } },
+    { name: "selected config with an exit", until: function() { return !svc.pingTestsRunning }, then: function() {
+        t.check(svc.configDelay("Fail"), 93, "retesting the selected config measures only the hop")
+        t.check(svc.egressLatency, 77, "a config test preserves global latency")
+        svc.call("test.status", { active_exit: "" })
+      } },
+    { name: "cleared exit", until: function() { return svc.activeExit === "" && !svc.traceTesting }, then: function() {
         svc.applyGroups({ groups: [{ name: "Proxy", type: "select", now: "Fail", selectable: true,
           members: [{ name: "Pass", alive: true }, { name: "Fail", revision: "changed", alive: true }] }] })
         t.check(svc.egressIp, "", "a selected config changed by its subscription drops the old egress")

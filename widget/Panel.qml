@@ -232,10 +232,29 @@ Panel {
     ? Model.formatDuration(nowMs - omihomo.startedMs) : "—"
   readonly property string egressText: omihomo.traceTesting ? "testing…"
     : omihomo.traceFailed ? "failed" : omihomo.egressIp || "—"
-  readonly property string egressTooltip: !omihomo.traceTesting && !omihomo.traceFailed && omihomo.egressIpv6 !== ""
-    ? "IPv6 " + omihomo.egressIpv6 + "\nCheck again · r" : "Check again · r"
+  readonly property string egressTooltip: {
+    const lines = []
+    if (!omihomo.traceTesting) {
+      if (omihomo.egressIpv6 !== "") lines.push("IPv6 " + omihomo.egressIpv6)
+      if (omihomo.activeExit !== "" && omihomo.hopTrace.ip !== "") {
+        const hop = omihomo.hopTrace
+        lines.push("Hop " + hop.ip + (hop.ipv6 !== "" && hop.ipv6 !== hop.ip ? " · " + hop.ipv6 : ""))
+      }
+    }
+    return lines.concat("Check again · r").join("\n")
+  }
   readonly property string latencyText: omihomo.traceTesting || omihomo.traceFailed ? "—"
     : Model.formatDelay(omihomo.egressLatency)
+  readonly property string latencyTooltip: {
+    const hop = omihomo.hopTrace.latency
+    if (omihomo.traceTesting || omihomo.activeExit === "" || hop <= 0) return "Check again · r"
+    const lines = ["Machine to hop · " + Model.formatDelay(hop)]
+    if (!omihomo.traceFailed) {
+      const difference = omihomo.egressLatency - hop
+      lines.push("Through exit vs. hop · " + (difference > 0 ? "+" : "") + difference + " ms")
+    }
+    return lines.concat("Check again · r").join("\n")
+  }
 
   readonly property bool errorInView: omihomo.lastError !== "" && (view === "subs"
     ? omihomo.errorScope.indexOf("sub:") === 0
@@ -271,6 +290,11 @@ Panel {
     }
     switch (view) {
     case "configs":
+      if (configsView.exitFormOpen) {
+        rows.push({ s: "exitName" }, { s: "exitSub" })
+        if (configsView.exitConfigSelector.visible) rows.push({ s: "exitConfig" })
+        return rows
+      }
       if (configsReady) {
         for (i = 0; i < visibleGroups.length; i++) rows.push({ s: "group", i: i })
         for (i = 0; i < visibleConfigs.length; i++) rows.push({ s: "config", i: i })
@@ -371,6 +395,9 @@ Panel {
     case "install": runSetup(setup.actions[cursorRow.i]); break
     case "group": browseGroupAt(cursorRow.i); break
     case "config": chooseConfigAt(cursorRow.i); break
+    case "exitName": beginEdit(configsView.exitNameField); break
+    case "exitSub": configsView.exitSubSelector.openPicker(); break
+    case "exitConfig": configsView.exitConfigSelector.openPicker(); break
     case "sub": activateSubscriptionAt(cursorRow.i); break
     case "subUrl": beginEdit(subscriptionsView.urlField); break
     case "subSubmit": submitSubForm(); break
@@ -421,6 +448,7 @@ Panel {
       return
     }
     if (key === "/" && activeSelector) { beginEdit(activeSelector.field); return }
+    if (configsView.exitFormOpen) return
     var tab = ["1", "2", "3", "4"].indexOf(key)
     if (tab >= 0) {
       openView(tabViews[tab])
@@ -464,6 +492,7 @@ Panel {
 
   function handleEscape() {
     if (activeSelector) { activeSelector.cancel(); return }
+    if (configsView.exitFormOpen) { configsView.closeExitForm(); return }
     if (categoryEditing !== "") { categoryEditing = ""; rulesView.categoryField.text = ""; endEdit(); return }
     if (ruleFormOpen) {
       cancelRuleEdit()
@@ -482,6 +511,7 @@ Panel {
   function acceptEdit() {
     if (activeSelector) {
       activeSelector.pick(cursorRow && cursorRow.s === "choice" ? cursorRow.i : 0)
+    } else if (configsView.exitFormOpen) { configsView.saveExitForm()
     } else if (view === "rules" && categoryEditing !== "") { saveCategory()
     } else if (view === "rules" && ruleFormOpen) {
       submitRuleForm()
@@ -510,7 +540,7 @@ Panel {
     if (activeSelector) return [
       { keys: "↵", label: "pick", key: "enter" }, { keys: "/", label: "filter", key: "/" },
       { keys: "j k", label: "move", key: "j" }, { keys: "esc", label: "cancel", key: "esc" }]
-    if (editing !== null || ruleFormOpen || categoryEditing !== "") return [
+    if (editing !== null || ruleFormOpen || configsView.exitFormOpen || categoryEditing !== "") return [
       { keys: "↵", label: "save", key: "enter" }, { keys: "esc", label: "cancel", key: "esc" }]
     switch (name) {
     case "configs": return [
@@ -545,6 +575,7 @@ Panel {
 
   function openView(name) {
     if (activeSelector) activeSelector.cancel()
+    if (configsView.exitFormOpen) configsView.closeExitForm()
     cancelRuleEdit()
     subscriptionsView.urlField.text = ""
     rulesView.testField.text = ""
@@ -945,7 +976,7 @@ Panel {
         root.moveCursor(dx, dy)
       }
       onActivateRequested: {
-        if (root.cursorRow && ["ruleType", "ruleCategory", "ruleTarget", "ruleEnabled"].indexOf(root.cursorRow.s) !== -1)
+        if (root.cursorRow && ["ruleType", "ruleCategory", "ruleTarget", "ruleEnabled", "exitSub", "exitConfig"].indexOf(root.cursorRow.s) !== -1)
           root.activateCursor()
         else root.acceptEdit()
       }
@@ -1137,7 +1168,7 @@ Panel {
               label: "LATENCY"
               value: root.latencyText
               faded: omihomo.traceFailed && !omihomo.traceTesting
-              tooltip: "Check again · r"
+              tooltip: root.latencyTooltip
               onActivated: omihomo.refreshTrace()
             }
           }

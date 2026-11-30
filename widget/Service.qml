@@ -22,7 +22,7 @@ Item {
 
   // The protocol this widget speaks. A daemon that greets with another one is
   // never sent a request.
-  readonly property int protocolVersion: 11
+  readonly property int protocolVersion: 12
 
   // "connecting" until the daemon greets this panel, then "ready". The rest
   // are why there is nothing to talk to:
@@ -96,6 +96,9 @@ Item {
   readonly property bool exitFailClosedActive: _desiredExitFailClosed === -1
     ? exitFailClosed : _desiredExitFailClosed === 1
   readonly property string effectiveActiveExit: _desiredActiveExit === null ? activeExit : _desiredActiveExit
+  readonly property string exitRouteKey: JSON.stringify([
+    activeExit, exits.find(exit => exit.name === activeExit) || null
+  ])
   readonly property string effectiveDNSDestination: _desiredDNSDestination === null ? dnsDestination : _desiredDNSDestination
   readonly property string effectiveMode: _desiredMode !== "" ? _desiredMode : mode
   // Whether live state — groups, traffic, connections — can be read now.
@@ -147,6 +150,7 @@ Item {
   property string egressIp: ""
   property string egressIpv6: ""
   property int egressLatency: 0
+  property var hopTrace: Model.readEgress(null)
   property bool traceTesting: false
   property bool traceFailed: false
   property bool _traceQueued: false
@@ -469,7 +473,8 @@ Item {
     const group = primaryGroup
     const config = currentConfig
     const revision = configRevision(config)
-    const args = config !== "" ? { group: group, proxy: config } : null
+    const previousTest = configTestResults[config]
+    const args = config !== "" ? { global: true, group: group, proxy: config } : { global: true }
     _egressCall = call("egress.check", args, function(result, error) {
       root._egressCall = 0
       if (root._traceQueued) return root.runQueuedTrace()
@@ -478,12 +483,12 @@ Item {
         && group === root.primaryGroup && config === root.currentConfig) {
         const egress = Model.readEgress(result)
         root.traceFailed = !!error || egress.ip === "" || egress.latency <= 0
-        if (!root.traceFailed) {
-          root.egressIp = egress.ip
-          root.egressIpv6 = egress.ipv6
-          root.egressLatency = egress.latency
-        }
-        if (config !== "") root.finishConfigTests({ [config]: root.traceFailed ? 0 : egress.latency }, { [config]: revision })
+        root.egressIp = egress.ip
+        root.egressIpv6 = egress.ipv6
+        root.egressLatency = egress.latency
+        root.hopTrace = Model.readEgress(result && result.hop)
+        if (config !== "" && !root._testingConfigs.includes(config) && root.configTestResults[config] === previousTest)
+          root.finishConfigTests({ [config]: root.hopTrace.latency }, { [config]: revision })
       }
       if (!root._manualTrace) return
       root._manualTrace = false
@@ -500,7 +505,7 @@ Item {
     var status = Model.readStatus(data)
     var previousRuntime = runtimeKey
     var previousPrimaryGroup = configuredPrimaryGroup
-    var previousActiveExit = activeExit
+    var previousExitRoute = exitRouteKey
     var wasRunning = coreRunning
     coreName = status.coreName
     coreChoices = status.coreChoices
@@ -543,7 +548,7 @@ Item {
     // different runtime and starts from nothing.
     var runtimeChanged = runtimeKey !== previousRuntime
     var primaryChanged = configuredPrimaryGroup !== previousPrimaryGroup
-    var exitChanged = activeExit !== previousActiveExit
+    var exitChanged = exitRouteKey !== previousExitRoute
     if (runtimeChanged) forgetRuntime()
     if (!coreRunning) openConnections = []
     if (runtimeChanged || primaryChanged || exitChanged || !coreRunning) {
@@ -563,6 +568,7 @@ Item {
     egressIp = ""
     egressIpv6 = ""
     egressLatency = 0
+    hopTrace = Model.readEgress(null)
     traceFailed = false
   }
 
@@ -1039,21 +1045,14 @@ Item {
     if (_selectCall === 0) pendingConfig = ""
   }
 
-  readonly property int currentTraceDelay: !traceTesting && !traceFailed ? egressLatency : 0
-
   function configTestState(name) {
-    if (name === currentConfig) {
-      if (traceTesting) return "testing"
-      if (traceFailed) return "failed"
-      if (currentTraceDelay > 0) return "success"
-    }
+    if (name === currentConfig && traceTesting) return "testing"
     if (_testingConfigs.indexOf(name) >= 0) return "testing"
     var result = configTestResults[String(name)]
     return result ? String(result.state || "") : ""
   }
 
   function configDelay(name) {
-    if (name === currentConfig && currentTraceDelay > 0) return currentTraceDelay
     var result = configTestResults[String(name)]
     if (result && result.state === "success") return Number(result.delay) || 0
     return Model.historyDelay(configEntries[String(name)])
@@ -1150,7 +1149,7 @@ Item {
   function testConfig(name) {
     if (!apiReady || !coreActive || !groupsReady || pingTestsRunning || pendingConfig !== "" || name === "") return
     if (errorScope === "configs") clearMessages()
-    if (name === currentConfig) {
+    if (name === currentConfig && activeExit === "") {
       startManualTrace()
     } else {
       const group = Model.groupForConfig(groups, name)
@@ -1165,7 +1164,7 @@ Item {
     if (!group || group.all.length === 0) return
     if (errorScope === "configs") clearMessages()
     const selected = currentConfig
-    const names = group.all.filter(function(config) { return config !== selected })
+    const names = activeExit === "" ? group.all.filter(function(config) { return config !== selected }) : group.all
     const sharesEgress = names.length < group.all.length
     _testingGroup = name
     if (names.length > 0) runDelayTest({ group: name, except: sharesEgress ? selected : undefined }, names)

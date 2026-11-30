@@ -541,6 +541,45 @@ func TestEgressReportsBothFamiliesAndPrefersIPv4(t *testing.T) {
 	}
 }
 
+type egressCore struct {
+	*fakecore.Core
+	routes map[string]string
+}
+
+func (c *egressCore) DialProxy(ctx context.Context, proxy, _ string) (net.Conn, error) {
+	if address, ok := c.routes[proxy]; ok {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", address)
+	}
+	return nil, core.ErrNotFound
+}
+
+func TestGlobalEgressKeepsTheHopMeasurementIndependent(t *testing.T) {
+	trace := func(ip string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintln(w, "ip="+ip)
+		}))
+	}
+	hop, exit := trace("203.0.113.7"), trace("203.0.113.8")
+	defer hop.Close()
+	defer exit.Close()
+	engine := &egressCore{Core: fakecore.New(), routes: map[string]string{
+		"Tokyo": hop.Listener.Addr().String(), "GLOBAL": exit.Listener.Addr().String(),
+	}}
+	h := serveCore(t, os.Getuid(), engine, daemon.WithEgressURLs(hop.URL, ""))
+	c := h.dial(t)
+	call[protocol.Status](t, c, protocol.OpStart, nil)
+	args := protocol.EgressArgs{Global: true, Group: "Proxy", Proxy: "Tokyo"}
+	got := call[protocol.Egress](t, c, protocol.OpEgress, args)
+	if got.IP != "203.0.113.8" || got.Hop == nil || got.Hop.IP != "203.0.113.7" {
+		t.Fatalf("egress = %+v, hop = %+v", got, got.Hop)
+	}
+	exit.Close()
+	got = call[protocol.Egress](t, c, protocol.OpEgress, args)
+	if got.IP != "" || got.Hop == nil || got.Hop.IP != "203.0.113.7" {
+		t.Fatalf("egress with failed exit = %+v, hop = %+v", got, got.Hop)
+	}
+}
+
 func TestUnknownOpsAreNamed(t *testing.T) {
 	h := serve(t, os.Getuid())
 	c := h.dial(t)

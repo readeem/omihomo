@@ -38,31 +38,50 @@ NavRow {
         : (chip.current || chip.hasCursor ? chip.theme.foreground : chip.theme.dim)
     }
 
-    Rectangle {
-      visible: (chip.current || !chip.available) && !removeButton.visible
+    Item {
+      visible: chip.exitEntry !== null || chip.current
       anchors.verticalCenter: parent.verticalCenter
-      width: Style.space(5)
-      height: width
-      radius: width / 2
-      color: chip.available ? chip.theme.accent : chip.theme.urgent
-    }
+      width: Style.space(chip.exitEntry ? 16 : 5)
+      height: Style.space(16)
 
-    InlineAction {
-      id: removeButton
-      theme: chip.theme
-      visible: chip.exitEntry !== null && (chip.hovered || hovered)
-      anchors.verticalCenter: parent.verticalCenter
-      iconText: "×"
-      size: Style.space(16)
-      foreground: chip.theme.dim
-      hoverColor: chip.theme.urgent
-      tooltipText: "Remove " + chip.exitName
-      onClicked: chip.panel.service.removeExit(chip.exitName)
+      Rectangle {
+        visible: (chip.current || !chip.available) && !removeButton.visible
+        anchors.centerIn: parent
+        width: Style.space(5)
+        height: width
+        radius: width / 2
+        color: chip.available ? chip.theme.accent : chip.theme.urgent
+      }
+
+      InlineAction {
+        id: removeButton
+        theme: chip.theme
+        visible: chip.exitEntry !== null && (chip.hovered || removeHover.hovered)
+        anchors.fill: parent
+        foreground: chip.theme.dim
+        hoverColor: chip.theme.urgent
+        tooltipText: "Remove " + chip.exitName
+        onClicked: chip.panel.service.removeExit(chip.exitName)
+
+        HoverHandler { id: removeHover }
+
+        Repeater {
+          model: [-45, 45]
+          Rectangle {
+            required property int modelData
+            anchors.centerIn: parent
+            width: Style.space(7)
+            height: Math.max(1, Style.space(1))
+            rotation: modelData
+            color: removeHover.hovered ? removeButton.hoverColor : removeButton.foreground
+          }
+        }
+      }
     }
   }
 
   PanelToolTip {
-    visible: chip.hovered
+    visible: chip.hovered && !removeHover.hovered
     text: {
       if (!chip.exitEntry) return "No default exit · route normally"
       var base = chip.exitEntry.subscription + " · " + chip.exitEntry.config

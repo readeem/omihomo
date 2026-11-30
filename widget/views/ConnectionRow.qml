@@ -99,6 +99,7 @@ NavRow {
       if (stack.inbound !== "") parts.push(stack.inbound)
       var attribution = Model.processDiagnostic(stack)
       if (attribution !== "") parts.push(attribution)
+      if (stack.hop && stack.chain) parts.push(stack.hop + " → " + stack.chain)
       if (stack.rule !== "") parts.push(stack.rule)
       if (connectionRow.live) {
         parts.push(Model.formatDuration(connectionRow.panel.nowMs - stack.startMs))

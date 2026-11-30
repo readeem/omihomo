@@ -182,8 +182,9 @@ ShellRoot {
         width: 420
         height: 80
         flows: ({ sources: [{ name: "browser", bytes: 1000 }],
+          hops: [{ name: "Proxy", bytes: 1000 }],
           targets: [{ name: "🇯🇵Node🚀→ X", bytes: 1000 }],
-          links: [{ source: "browser", target: "🇯🇵Node🚀→ X", bytes: 1000 }] })
+          links: [{ source: "browser", hop: "Proxy", target: "🇯🇵Node🚀→ X", bytes: 1000 }] })
       }
     }
     TestEvent { id: events }
