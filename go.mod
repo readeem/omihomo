@@ -10,7 +10,7 @@ require (
 	github.com/metacubex/tls v0.1.9
 	github.com/miekg/dns v1.1.73
 	github.com/peterbourgon/ff/v3 v3.4.0
-	github.com/readeem/mixray v0.1.1-0.20261129104325-31280c5fce9b
+	github.com/readeem/mixray v0.1.2-0.20261130234338-a20f3e2d3c60
 	github.com/sagernet/netlink v0.0.0-20240612041022-b9a21c07ac6a
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/sys v0.50.0
