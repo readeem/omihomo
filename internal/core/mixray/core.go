@@ -192,10 +192,6 @@ func (c *Core) run(rt *runtime) error {
 	providerDNS := resolver.ProxyServerHostResolver
 	normalDNS := bootstrapResolver{client: downloadDNS{proxy: dnsProxy, magic: providerDNS}}
 	proxyDNS := newBootstrapResolver(normalDNS, providerDNS)
-	if dnsProxy.ProxyInfo().DialerProxy != "" {
-		// The DNS chain itself needs the proxy endpoints before it can dial.
-		proxyDNS = bootstrapResolver{client: providerDNS}
-	}
 	c.mu.Lock()
 	c.downloadDNS = normalDNS
 	c.probeDNS = proxyDNS

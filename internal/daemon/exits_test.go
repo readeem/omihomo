@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +12,19 @@ import (
 	"testing"
 
 	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/core/fakecore"
 	"github.com/readeem/omixoro/internal/daemon"
 	"github.com/readeem/omixoro/internal/protocol"
 )
+
+type dnsCheckingCore struct{ *fakecore.Core }
+
+func (c dnsCheckingCore) Check(ctx context.Context, cfg core.Config) error {
+	if cfg.DNSDestination == "Proxy" && !slices.ContainsFunc(cfg.Profile.Groups, func(group core.Group) bool { return group.Name == "Proxy" }) {
+		return errors.New("DNS group is unavailable")
+	}
+	return c.Core.Check(ctx, cfg)
+}
 
 func TestExitsCrossSubscriptionChainingAndActiveExit(t *testing.T) {
 	entryYAML := `
@@ -54,10 +65,12 @@ rules:
 	}))
 	defer srv.Close()
 
-	h := serve(t, os.Getuid(), daemon.WithTransport(srv.Client().Transport))
+	engine := dnsCheckingCore{fakecore.New()}
+	h := serveCore(t, os.Getuid(), engine, daemon.WithTransport(srv.Client().Transport))
 	c := h.dial(t)
 
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionAdd, protocol.SubscriptionURLArgs{URL: srv.URL + "/entry"})
+	call[protocol.Status](t, c, protocol.OpApply, owned(protocol.Settings{DNSDestination: "Proxy"}))
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionAdd, protocol.SubscriptionURLArgs{URL: srv.URL + "/exit"})
 
 	cfgs := call[protocol.SubscriptionConfigList](t, c, protocol.OpSubscriptionConfigs, protocol.NameArgs{Name: "ExitSub"})
@@ -68,7 +81,7 @@ rules:
 
 	call[protocol.Status](t, c, protocol.OpStart, nil)
 
-	st := call[protocol.Status](t, c, protocol.OpApply, protocol.ApplyArgs{
+	settings := protocol.ApplyArgs{
 		Settings: protocol.Settings{
 			Mode:                protocol.ModeRule,
 			SubscriptionUpdates: true,
@@ -81,13 +94,14 @@ rules:
 		Rules: []protocol.RuleEntry{
 			{Type: "DOMAIN-SUFFIX", Value: "bank.test", Target: "Bank"},
 		},
-	})
+	}
+	st := call[protocol.Status](t, c, protocol.OpApply, settings)
 
 	if st.ActiveExit != "Work" || !st.ExitFailClosed || len(st.Exits) != 2 || !st.Exits[0].Available || !st.Exits[1].Available {
 		t.Fatalf("status = %+v", st)
 	}
 
-	cfg, ok := h.core.Config()
+	cfg, ok := engine.Config()
 	if !ok || cfg.ActiveExit != "Work" {
 		t.Fatalf("core ActiveExit = %q (ok=%v), want Work", cfg.ActiveExit, ok)
 	}
@@ -112,7 +126,7 @@ rules:
 
 	for _, step := range []struct{ subscription, primary string }{{"ExitSub", "VPS"}, {"EntrySub", "Proxy"}} {
 		st = call[protocol.Status](t, c, protocol.OpSubscriptionUse, protocol.NameArgs{Name: step.subscription})
-		cfg, _ = h.core.Config()
+		cfg, _ = engine.Config()
 		idx = slices.IndexFunc(cfg.Profile.Proxies, func(p core.Proxy) bool { return p.Name == "Work" })
 		if len(st.Exits) != 2 || !st.Exits[0].Available || cfg.ActiveExit != "Work" ||
 			idx < 0 || cfg.Profile.Proxies[idx].Options["dialer-proxy"] != step.primary {
@@ -120,26 +134,28 @@ rules:
 		}
 	}
 
+	settings.Settings.DNSDestination = "Proxy"
+	call[protocol.Status](t, c, protocol.OpApply, settings)
 	refreshed.Store(true)
-	h.core.FailApply(errors.New("could not reload the running exit"))
+	engine.FailApply(errors.New("could not reload the running exit"))
 	args := protocol.NameArgs{Name: "ExitSub"}
 	if err := callErr(t, c, protocol.OpSubscriptionUpdate, args); err.Code != protocol.CodeCore {
 		t.Fatalf("refresh error = %+v", err)
 	}
 	cfgs = call[protocol.SubscriptionConfigList](t, c, protocol.OpSubscriptionConfigs, args)
 	st = call[protocol.Status](t, c, protocol.OpStatus, nil)
-	cfg, _ = h.core.Config()
+	cfg, _ = engine.Config()
 	if cfgs.Configs[0].Name != "Static-NL" || !st.Exits[0].Available || cfg.ActiveExit != "Work" {
 		t.Fatalf("failed refresh changed source or exit: configs = %+v, status = %+v, target = %q", cfgs.Configs, st.Exits, cfg.ActiveExit)
 	}
 
-	h.core.FailApply(nil)
+	engine.FailApply(nil)
 	call[protocol.Subscription](t, c, protocol.OpSubscriptionUpdate, args)
 	cfgs = call[protocol.SubscriptionConfigList](t, c, protocol.OpSubscriptionConfigs, args)
 	st = call[protocol.Status](t, c, protocol.OpStatus, nil)
-	cfg, _ = h.core.Config()
-	if cfgs.Configs[0].Name != "New-NL" || !st.Exits[0].FailClosed || cfg.ActiveExit != "REJECT" {
-		t.Fatalf("successful refresh did not change source and exit: configs = %+v, status = %+v, target = %q", cfgs.Configs, st.Exits, cfg.ActiveExit)
+	cfg, _ = engine.Config()
+	if cfgs.Configs[0].Name != "New-NL" || !st.Exits[0].FailClosed || cfg.ActiveExit != "REJECT" || cfg.DNSDestination != "Proxy" {
+		t.Fatalf("successful refresh did not preserve DNS and update the exit: configs = %+v, status = %+v, target = %q, DNS = %q", cfgs.Configs, st.Exits, cfg.ActiveExit, cfg.DNSDestination)
 	}
 }
 
@@ -188,9 +204,11 @@ rules:
 	}
 
 	args.Settings.ExitFailOpen = true
-	args.Settings.DNSDestination = ""
-	call[protocol.Status](t, c, protocol.OpApply, args)
+	st = call[protocol.Status](t, c, protocol.OpApply, args)
 	cfg, _ = h.core.Config()
+	if st.DNSDestination != "Work" || cfg.DNSDestination != "" {
+		t.Fatalf("fail-open DNS destination saved as %q, effective %q", st.DNSDestination, cfg.DNSDestination)
+	}
 	if got := cfg.Profile.Rules; cfg.ActiveExit != "" || len(got) != 2 || got[0].Target != "Work" || got[1].Target != "Proxy" {
 		t.Fatalf("fail-open active target = %q, compiled rules = %+v", cfg.ActiveExit, got)
 	}

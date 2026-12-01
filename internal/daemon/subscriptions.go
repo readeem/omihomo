@@ -219,7 +219,11 @@ func (d *server) addSubscription(ctx context.Context, url string) (any, *protoco
 
 	candidate := next
 	candidate.Active = sub.ID
-	cfg := d.runConfig(settings, dl.profile, candidate, d.loadProfile)
+	validation := settings
+	if !activate {
+		validation.DNSDestination = ""
+	}
+	cfg := d.runConfig(validation, dl.profile, candidate, d.loadProfile)
 	if err := d.acceptContent(ctx, cfg.Config, activate); err != nil {
 		return nil, err
 	}
@@ -367,7 +371,11 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 	dl.snap.Renames = dl.profile.Renames
 	candidate := subs
 	candidate.Active = sub.ID
-	cfg := d.runConfig(settings, dl.profile, candidate, d.loadProfile)
+	validation := settings
+	if !active {
+		validation.DNSDestination = ""
+	}
+	cfg := d.runConfig(validation, dl.profile, candidate, d.loadProfile)
 	err := d.acceptContent(ctx, cfg.Config, active)
 	exitSource := !active && d.exitUsedSub(sub.Name)
 	if err == nil && exitSource {
@@ -377,7 +385,7 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 			}
 			return d.loadProfile(source)
 		})
-		if d.running() {
+		if subs.Active != "" {
 			err = d.reapply(ctx, cfg.Config)
 		}
 	}

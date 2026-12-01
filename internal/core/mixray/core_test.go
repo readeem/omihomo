@@ -1436,9 +1436,15 @@ func TestDNSDestination(t *testing.T) {
 
 func TestColdProxyHostnameWithChainedExitDNS(t *testing.T) {
 	provider := testdns.Serve(t, "127.0.0.1:0", "127.0.0.1")
+	unreachable := testdns.Serve(t, "127.0.0.1:0", "192.0.2.1")
+	var useUnreachable atomic.Bool
 	previousNetwork, previousServers := shared.uplink, defaultNameservers
 	shared.uplink = uplink.Network{Discover: func(context.Context) ([]uplink.Link, error) {
-		return []uplink.Link{{Name: "lo", Addresses: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}, DNS: []netip.AddrPort{provider}}}, nil
+		server := provider
+		if useUnreachable.Load() {
+			server = unreachable
+		}
+		return []uplink.Link{{Name: "lo", Addresses: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}, DNS: []netip.AddrPort{server}}}, nil
 	}}
 	defaultNameservers = []string{serveDoH(t, func(context.Context, dns.Question) net.IP {
 		return net.IPv4(127, 0, 0, 1)
@@ -1465,10 +1471,10 @@ func TestColdProxyHostnameWithChainedExitDNS(t *testing.T) {
 		Groups: []core.Group{{Name: "Proxy", Type: "select", Members: []string{"Entry"}}},
 	}}
 	c := running(t, cfg)
-	probe := func() error {
+	probe := func(name string) error {
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
-		dial, err := c.PrepareProbe(ctx, "Entry", destination.Listener.Addr().String())
+		dial, err := c.PrepareProbe(ctx, name, destination.Listener.Addr().String())
 		if err != nil {
 			return err
 		}
@@ -1478,7 +1484,7 @@ func TestColdProxyHostnameWithChainedExitDNS(t *testing.T) {
 		}
 		return conn.Close()
 	}
-	if err := probe(); err != nil {
+	if err := probe("Entry"); err != nil {
 		t.Fatalf("IP entry with active exit: %v", err)
 	}
 	for _, selection := range []struct{ activeExit, dnsDestination, hostname string }{
@@ -1490,7 +1496,7 @@ func TestColdProxyHostnameWithChainedExitDNS(t *testing.T) {
 		if err := c.Apply(t.Context(), cfg); err != nil {
 			t.Fatal(err)
 		}
-		if err := probe(); err != nil {
+		if err := probe("Entry"); err != nil {
 			t.Errorf("%s: %s", selection.hostname, httpcause.ProbeFailure(err, "unknown"))
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -1499,6 +1505,20 @@ func TestColdProxyHostnameWithChainedExitDNS(t *testing.T) {
 		if err == nil {
 			t.Fatal("application DNS bypassed the exit")
 		}
+	}
+
+	workingExit := connectProxy(t, nil)
+	cfg.Profile.Proxies[0].Options = map[string]any{"server": "127.0.0.1", "port": entry.Listener.Addr().(*net.TCPAddr).Port}
+	cfg.Profile.Proxies[1].Options = map[string]any{"server": "127.0.0.1", "port": workingExit.Listener.Addr().(*net.TCPAddr).Port, "dialer-proxy": "Proxy"}
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Alternate", Type: "http",
+		Options: map[string]any{"server": "alternate-entry.example", "port": entry.Listener.Addr().(*net.TCPAddr).Port}})
+	cfg.Profile.Groups[0].Members = []string{"Entry", "Alternate"}
+	useUnreachable.Store(true)
+	if err := c.Apply(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := probe("Alternate"); err != nil {
+		t.Fatalf("alternate entry needs the working DNS exit: %v", err)
 	}
 }
 

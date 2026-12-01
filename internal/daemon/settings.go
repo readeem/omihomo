@@ -194,9 +194,6 @@ func (d *server) runConfig(s state.Settings, p core.Profile, subs state.Subscrip
 
 func dnsDestination(p core.Profile, exitTargets map[string]string, name string) string {
 	if exit, ok := exitTargets[name]; ok {
-		if exit == "" {
-			return "REJECT"
-		}
 		return exit
 	}
 	return resolve(p, name)

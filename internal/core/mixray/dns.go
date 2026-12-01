@@ -150,6 +150,12 @@ func (d downloadDNS) ExchangeContext(ctx context.Context, query *dns.Msg) (*dns.
 		request.Header.Set("Content-Type", "application/dns-message")
 		response, err := client.Do(request)
 		if err != nil {
+			// A chained proxy can close before DoH responds. Only endpoint
+			// bootstrap may recover through uplink DNS in this case.
+			if xray.IsBootstrapLookup(ctx) && d.proxy.ProxyInfo().DialerProxy != "" &&
+				(errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
+				err = &net.OpError{Op: "bootstrap DNS", Net: "tcp", Err: err}
+			}
 			return nil, err
 		}
 		defer response.Body.Close()
