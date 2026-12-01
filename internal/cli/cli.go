@@ -1,4 +1,4 @@
-// Package cli is the omihomo command: the daemon itself, and the owner's
+// Package cli is the omixoro command: the daemon itself, and the owner's
 // subcommands, which talk to the daemon's socket and keep the owner's
 // settings files.
 package cli
@@ -16,10 +16,10 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
-	"github.com/readeem/omihomo/internal/client"
-	"github.com/readeem/omihomo/internal/migration"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/settings"
+	"github.com/readeem/omixoro/internal/client"
+	"github.com/readeem/omixoro/internal/migration"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/settings"
 )
 
 // Set at build time with -ldflags "-X ...cli.Version=vX.Y.Z".
@@ -88,7 +88,7 @@ func exitCode(env Env, err error) int {
 	if err == nil || errors.Is(err, flag.ErrHelp) {
 		return ExitOK
 	}
-	fmt.Fprintf(env.Stderr, "omihomo: %v\n", err)
+	fmt.Fprintf(env.Stderr, "omixoro: %v\n", err)
 	var (
 		uerr *usageError
 		xerr *exitError
@@ -181,11 +181,11 @@ func nargs(n int, op string, args func([]string) any) request {
 }
 
 func (a *app) root() *ffcli.Command {
-	root := a.group("omihomo", "omihomo <command> [flags] [args...]", "",
-		a.call("status", "omihomo status [--pretty]", "show the proxy's state and settings",
+	root := a.group("omixoro", "omixoro <command> [flags] [args...]", "",
+		a.call("status", "omixoro status [--pretty]", "show the proxy's state and settings",
 			nargs(0, protocol.OpStatus, nil)),
-		a.call("start", "omihomo start [--pretty]", "start the proxy", nargs(0, protocol.OpStart, nil)),
-		a.call("stop", "omihomo stop [--pretty]", "stop the proxy", nargs(0, protocol.OpStop, nil)),
+		a.call("start", "omixoro start [--pretty]", "start the proxy", nargs(0, protocol.OpStart, nil)),
+		a.call("stop", "omixoro stop [--pretty]", "stop the proxy", nargs(0, protocol.OpStop, nil)),
 		a.setCommand(),
 		a.applyCommand(),
 		a.subCommand(),
@@ -203,9 +203,9 @@ func (a *app) root() *ffcli.Command {
 	)
 	root.LongHelp = "Every command but version, preflight, claim and daemon talks to the daemon's socket\n" +
 		"and prints one JSON line. set, rule add and rule remove also save settings.json and\n" +
-		"rules.json in $XDG_CONFIG_HOME/omihomo, and apply runs what they hold. Flags go before\n" +
-		"arguments; -- ends the flags. OMIHOMO_SOCKET points at another socket. Run\n" +
-		"omihomo <command> -h for more."
+		"rules.json in $XDG_CONFIG_HOME/omixoro, and apply runs what they hold. Flags go before\n" +
+		"arguments; -- ends the flags. OMIXORO_SOCKET points at another socket. Run\n" +
+		"omixoro <command> -h for more."
 	exec := root.Exec
 	root.Exec = func(ctx context.Context, args []string) error {
 		if len(args) == 1 && args[0] == "help" {
@@ -274,7 +274,7 @@ type change func(ctx context.Context, c *client.Client, v *protocol.ApplyArgs) e
 
 func (a *app) setCommand() *ffcli.Command {
 	setting := func(name, value, help string, parse func(string) (change, error)) *ffcli.Command {
-		return a.edit(name, fmt.Sprintf("omihomo set %s [--pretty] %s", name, value), help, "",
+		return a.edit(name, fmt.Sprintf("omixoro set %s [--pretty] %s", name, value), help, "",
 			func(cmd *ffcli.Command, rest []string) (change, error) {
 				if len(rest) != 1 {
 					return nil, usage(cmd, "set %s takes one value", name)
@@ -297,7 +297,7 @@ func (a *app) setCommand() *ffcli.Command {
 			}, nil
 		})
 	}
-	return a.group("set", "omihomo set <setting> [--pretty] <value>", "change a setting",
+	return a.group("set", "omixoro set <setting> [--pretty] <value>", "change a setting",
 		setting("core", "<mihomo|xray>", "choose the preferred proxy transport",
 			func(v string) (change, error) {
 				name := protocol.CoreName(v)
@@ -395,7 +395,7 @@ func checkName(ctx context.Context, c *client.Client, name string, groupOnly boo
 }
 
 func (a *app) applyCommand() *ffcli.Command {
-	return a.edit("apply", "omihomo apply [--pretty]", "run what your settings files hold", "",
+	return a.edit("apply", "omixoro apply [--pretty]", "run what your settings files hold", "",
 		func(cmd *ffcli.Command, rest []string) (change, error) {
 			if len(rest) != 0 {
 				return nil, usage(cmd, "apply takes no arguments")
@@ -406,13 +406,13 @@ func (a *app) applyCommand() *ffcli.Command {
 
 func (a *app) subCommand() *ffcli.Command {
 	name := func(verb, op, help string) *ffcli.Command {
-		return a.call(verb, "omihomo sub "+verb+" [--pretty] <name>", help,
+		return a.call(verb, "omixoro sub "+verb+" [--pretty] <name>", help,
 			nargs(1, op, func(rest []string) any { return protocol.NameArgs{Name: rest[0]} }))
 	}
-	return a.group("sub", "omihomo sub <command>", "manage subscriptions",
-		a.call("list", "omihomo sub list [--pretty]", "list subscriptions", nargs(0, protocol.OpSubscriptions, nil)),
+	return a.group("sub", "omixoro sub <command>", "manage subscriptions",
+		a.call("list", "omixoro sub list [--pretty]", "list subscriptions", nargs(0, protocol.OpSubscriptions, nil)),
 		name("configs", protocol.OpSubscriptionConfigs, "list a subscription's configs"),
-		a.call("add", "omihomo sub add [--pretty] < url", "add the subscription whose URL is on stdin",
+		a.call("add", "omixoro sub add [--pretty] < url", "add the subscription whose URL is on stdin",
 			func(cmd *ffcli.Command, rest []string) (string, any, error) {
 				if len(rest) != 0 {
 					return "", nil, usage(cmd, "sub add reads the URL from stdin, so it never shows in a process list")
@@ -434,7 +434,7 @@ func (a *app) exitCommand() *ffcli.Command {
 	listPretty := listFs.Bool("pretty", false, "indent the JSON result")
 	listCmd := &ffcli.Command{
 		Name:       "list",
-		ShortUsage: "omihomo exit list [--pretty]",
+		ShortUsage: "omixoro exit list [--pretty]",
 		ShortHelp:  "list configured exits and their availability",
 		FlagSet:    listFs,
 	}
@@ -466,7 +466,7 @@ func (a *app) exitCommand() *ffcli.Command {
 		return a.print(raw, *listPretty)
 	}
 
-	addCmd := a.edit("add", "omihomo exit add [--pretty] <name> <subscription> <config>", "add a named exit", "",
+	addCmd := a.edit("add", "omixoro exit add [--pretty] <name> <subscription> <config>", "add a named exit", "",
 		func(cmd *ffcli.Command, rest []string) (change, error) {
 			if len(rest) != 3 {
 				return nil, usage(cmd, "exit add takes <name> <subscription> <config>")
@@ -481,7 +481,7 @@ func (a *app) exitCommand() *ffcli.Command {
 			}, nil
 		})
 
-	updateCmd := a.edit("update", "omihomo exit update [--pretty] <old-name> <name> <subscription> <config>", "edit a named exit", "",
+	updateCmd := a.edit("update", "omixoro exit update [--pretty] <old-name> <name> <subscription> <config>", "edit a named exit", "",
 		func(cmd *ffcli.Command, rest []string) (change, error) {
 			if len(rest) != 4 {
 				return nil, usage(cmd, "exit update takes <old-name> <name> <subscription> <config>")
@@ -510,7 +510,7 @@ func (a *app) exitCommand() *ffcli.Command {
 			}, nil
 		})
 
-	removeCmd := a.edit("remove", "omihomo exit remove [--pretty] <name>", "remove a named exit", "",
+	removeCmd := a.edit("remove", "omixoro exit remove [--pretty] <name>", "remove a named exit", "",
 		func(cmd *ffcli.Command, rest []string) (change, error) {
 			if len(rest) != 1 {
 				return nil, usage(cmd, "exit remove takes one name")
@@ -529,7 +529,7 @@ func (a *app) exitCommand() *ffcli.Command {
 			}, nil
 		})
 
-	useCmd := a.edit("use", "omihomo exit use [--pretty] <name|none>", "route default traffic through an exit, or none", "",
+	useCmd := a.edit("use", "omixoro exit use [--pretty] <name|none>", "route default traffic through an exit, or none", "",
 		func(cmd *ffcli.Command, rest []string) (change, error) {
 			if len(rest) != 1 {
 				return nil, usage(cmd, "exit use takes one exit name or none")
@@ -547,7 +547,7 @@ func (a *app) exitCommand() *ffcli.Command {
 			}, nil
 		})
 
-	return a.group("exit", "omihomo exit <command>", "manage named exits",
+	return a.group("exit", "omixoro exit <command>", "manage named exits",
 		listCmd, addCmd, updateCmd, removeCmd, useCmd,
 	)
 }
@@ -563,14 +563,14 @@ func retargetExitRules(entries []protocol.RuleEntry, name, newName string) {
 }
 
 func (a *app) groupCommand() *ffcli.Command {
-	return a.group("group", "omihomo group <command>", "list groups and choose proxies",
-		a.call("list", "omihomo group list [--pretty]", "list groups and their members",
+	return a.group("group", "omixoro group <command>", "list groups and choose proxies",
+		a.call("list", "omixoro group list [--pretty]", "list groups and their members",
 			nargs(0, protocol.OpGroups, nil)),
-		a.call("select", "omihomo group select [--pretty] <group> <proxy>", "select a proxy in a group",
+		a.call("select", "omixoro group select [--pretty] <group> <proxy>", "select a proxy in a group",
 			nargs(2, protocol.OpSelect, func(rest []string) any {
 				return protocol.SelectArgs{Group: rest[0], Proxy: rest[1]}
 			})),
-		a.call("test", "omihomo group test [--pretty] <group> [<proxy>...]",
+		a.call("test", "omixoro group test [--pretty] <group> [<proxy>...]",
 			"measure delays, of every member when no proxy is named",
 			func(cmd *ffcli.Command, rest []string) (string, any, error) {
 				if len(rest) == 0 {
@@ -583,7 +583,7 @@ func (a *app) groupCommand() *ffcli.Command {
 
 func (a *app) egressCommand() *ffcli.Command {
 	var global *bool
-	cmd := a.call("egress", "omihomo egress [--pretty] [--global]", "show where traffic leaves the proxy",
+	cmd := a.call("egress", "omixoro egress [--pretty] [--global]", "show where traffic leaves the proxy",
 		nargs(0, protocol.OpEgress, func([]string) any {
 			return protocol.EgressArgs{Global: *global}
 		}))
@@ -593,7 +593,7 @@ func (a *app) egressCommand() *ffcli.Command {
 
 func (a *app) connCommand() *ffcli.Command {
 	var all *bool
-	closeCmd := a.call("close", "omihomo conn close [--pretty] --all | <id>...", "close connections",
+	closeCmd := a.call("close", "omixoro conn close [--pretty] --all | <id>...", "close connections",
 		func(cmd *ffcli.Command, rest []string) (string, any, error) {
 			if *all == (len(rest) > 0) {
 				return "", nil, usage(cmd, "conn close takes connection ids or --all")
@@ -605,7 +605,7 @@ func (a *app) connCommand() *ffcli.Command {
 		})
 	all = closeCmd.FlagSet.Bool("all", false, "close every connection")
 	var before, session, clearedAt *uint64
-	historyCmd := a.call("history", "omihomo conn history [--pretty] [--before <id>] [--session <id>] [--cleared-at <revision>]", "read a page of session history with inbound and process attribution",
+	historyCmd := a.call("history", "omixoro conn history [--pretty] [--before <id>] [--session <id>] [--cleared-at <revision>]", "read a page of session history with inbound and process attribution",
 		func(cmd *ffcli.Command, rest []string) (string, any, error) {
 			if len(rest) != 0 {
 				return "", nil, usage(cmd, "conn history takes flags only")
@@ -615,28 +615,28 @@ func (a *app) connCommand() *ffcli.Command {
 	before = historyCmd.FlagSet.Uint64("before", 0, "continue from the previous page's next value")
 	session = historyCmd.FlagSet.Uint64("session", 0, "require the previous page's session")
 	clearedAt = historyCmd.FlagSet.Uint64("cleared-at", 0, "require the previous page's cleared_at value; a clear returns reset")
-	return a.group("conn", "omihomo conn <command>", "list, close and inspect connections",
-		a.call("list", "omihomo conn list [--pretty]", "list open connections with process attribution", nargs(0, protocol.OpConnections, nil)),
-		a.call("clear", "omihomo conn clear [--pretty]", "clear logged closed and blocked connections", nargs(0, protocol.OpClearConnectionLog, nil)),
+	return a.group("conn", "omixoro conn <command>", "list, close and inspect connections",
+		a.call("list", "omixoro conn list [--pretty]", "list open connections with process attribution", nargs(0, protocol.OpConnections, nil)),
+		a.call("clear", "omixoro conn clear [--pretty]", "clear logged closed and blocked connections", nargs(0, protocol.OpClearConnectionLog, nil)),
 		closeCmd, historyCmd,
 	)
 }
 
 func (a *app) versionCommand() *ffcli.Command {
-	cmd := &ffcli.Command{Name: "version", ShortUsage: "omihomo version", ShortHelp: "print this client's version",
+	cmd := &ffcli.Command{Name: "version", ShortUsage: "omixoro version", ShortHelp: "print this client's version",
 		FlagSet: a.flags("version")}
 	cmd.Exec = func(_ context.Context, args []string) error {
 		if len(args) != 0 {
 			return usage(cmd, "version takes no arguments")
 		}
-		fmt.Fprintf(a.env.Stdout, "omihomo %s (protocol %d)\n", Version, protocol.Version)
+		fmt.Fprintf(a.env.Stdout, "omixoro %s (protocol %d)\n", Version, protocol.Version)
 		return nil
 	}
 	return cmd
 }
 
 func (a *app) watchCommand() *ffcli.Command {
-	cmd := &ffcli.Command{Name: "watch", ShortUsage: "omihomo watch [<stream>...]",
+	cmd := &ffcli.Command{Name: "watch", ShortUsage: "omixoro watch [<stream>...]",
 		ShortHelp: "print pushed events as JSON lines",
 		LongHelp: "Streams are status, groups, rules, subscriptions, downloads, traffic and connections; all of\nthem by default.\n" +
 			`Each event prints as {"stream","data"}, or {"stream","error"} when it could not be sent.`,
@@ -728,10 +728,10 @@ func (a *app) print(result json.RawMessage, pretty bool) error {
 
 func (a *app) downloadCommand() *ffcli.Command {
 	decision := func(name string, allow bool) *ffcli.Command {
-		return a.call(name, "omihomo download "+name+" <id>", "respond to one pending direct download",
+		return a.call(name, "omixoro download "+name+" <id>", "respond to one pending direct download",
 			nargs(1, protocol.OpDownloadDecision, func(args []string) any { return protocol.DownloadDecisionArgs{ID: args[0], Allow: allow} }))
 	}
-	return a.group("download", "omihomo download <command>", "approve or decline direct downloads",
-		a.call("list", "omihomo download list [--pretty]", "list downloads waiting for approval", nargs(0, protocol.OpDownloads, nil)),
+	return a.group("download", "omixoro download <command>", "approve or decline direct downloads",
+		a.call("list", "omixoro download list [--pretty]", "list downloads waiting for approval", nargs(0, protocol.OpDownloads, nil)),
 		decision("allow", true), decision("deny", false))
 }

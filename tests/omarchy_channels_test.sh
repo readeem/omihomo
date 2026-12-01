@@ -8,7 +8,7 @@ umask 077
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=${OMARCHY_REPO:-https://github.com/basecamp/omarchy.git}
 edge=${OMARCHY_EDGE_BRANCH:-quattro}
-work=$(mktemp -d /tmp/omihomo-omarchy.XXXXXXXX)
+work=$(mktemp -d /tmp/omixoro-omarchy.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 
 stable=$(git ls-remote --tags --refs "$repo" 'v*' | awk '{ sub("refs/tags/", "", $2); print $2 }' |

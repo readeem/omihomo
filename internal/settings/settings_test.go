@@ -10,12 +10,12 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/settings"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/settings"
 )
 
 func TestMissingFilesHoldTheDefaults(t *testing.T) {
-	got, err := settings.Load(filepath.Join(t.TempDir(), "omihomo"))
+	got, err := settings.Load(filepath.Join(t.TempDir(), "omixoro"))
 	if err != nil || !reflect.DeepEqual(got, settings.Default()) {
 		t.Fatalf("Load = %+v, %v", got, err)
 	}
@@ -50,7 +50,7 @@ func TestSubscriptionUpdatesDefaultOnAndPreserveExplicitValues(t *testing.T) {
 }
 
 func TestSavedFilesLeaveOutZeroSettings(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "omihomo")
+	dir := filepath.Join(t.TempDir(), "omixoro")
 	v := protocol.ApplyArgs{Settings: protocol.Settings{Mode: "global", TUN: true},
 		Rules: []protocol.RuleEntry{{Type: "DOMAIN-SUFFIX", Value: "example.com", Target: "DIRECT"}}}
 	if err := settings.Save(dir, v); err != nil {
@@ -138,7 +138,7 @@ func TestMalformedFilesNameThemselves(t *testing.T) {
 }
 
 func TestSaveRepairsPublicPermissions(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "omihomo")
+	dir := filepath.Join(t.TempDir(), "omixoro")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestSaveRepairsPublicPermissions(t *testing.T) {
 }
 
 func TestTransactionsLockTheDirectoryWithoutAddingAFile(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "omihomo")
+	dir := filepath.Join(t.TempDir(), "omixoro")
 	if err := settings.Save(dir, settings.Default()); err != nil {
 		t.Fatal(err)
 	}

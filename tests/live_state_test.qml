@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell
-import "../widget" as Omihomo
+import "../widget" as Omixoro
 
 // An open panel's live state against a fake daemon whose start, selection,
 // delay tests and egress checks each take 150 ms: latency checks, selection,
@@ -12,7 +12,7 @@ ShellRoot {
 
   StateTest { id: t; name: "LIVE" }
 
-  Omihomo.Service {
+  Omixoro.Service {
     id: svc
     socketPath: t.socket("ok")
     panelOpen: true

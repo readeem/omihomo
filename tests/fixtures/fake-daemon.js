@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A fake omihomo daemon for the widget's QML state tests. It speaks the
+// A fake omixoro daemon for the widget's QML state tests. It speaks the
 // daemon's socket protocol (internal/protocol) from memory: no core, no root, no
 // network. Each test gets its own socket, and the flags shape what it does:
 //
@@ -315,7 +315,7 @@ const server = net.createServer((client) => {
   }
   if (options.refuse) {
     client.end(JSON.stringify({ type: "refused",
-      error: { code: "forbidden", message: "this account does not own omihomo" } }) + "\n")
+      error: { code: "forbidden", message: "this account does not own omixoro" } }) + "\n")
     return
   }
   client.streams = new Set()

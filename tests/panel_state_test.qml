@@ -3,9 +3,9 @@ import QtTest
 import Quickshell
 import qs.Commons
 import qs.Ui
-import "omihomo/widget" as Omihomo
-import "omihomo/widget/components" as Components
-import "omihomo/widget/Model.js" as Model
+import "omixoro/widget" as Omixoro
+import "omixoro/widget/components" as Components
+import "omixoro/widget/Model.js" as Model
 
 ShellRoot {
   id: testRoot
@@ -135,18 +135,18 @@ ShellRoot {
     return true
   }
 
-  PluginBarApi { id: bar; pluginId: "dev.readeem.omihomo" }
+  PluginBarApi { id: bar; pluginId: "dev.readeem.omixoro" }
 
   FloatingWindow {
     implicitWidth: 422
     implicitHeight: 722
-    Omihomo.Panel {
+    Omixoro.Panel {
       id: panel
       width: 420
       height: 720
       bar: bar
       Component.onCompleted: {
-        service.cliPath = Quickshell.env("OMIHOMO_TEST_CLI")
+        service.cliPath = Quickshell.env("OMIXORO_TEST_CLI")
         open()
       }
     }

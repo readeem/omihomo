@@ -1,8 +1,8 @@
-# Omihomo
+# Omixoro
 
-This project is an Omarchy 4 plugin for managing mihomo proxy client, with subscriptions, configs and traffic rules.
+Omixoro manages Mixray subscriptions, configs and traffic rules from the Omarchy 4 bar.
 
-A root-owned daemon embeds mihomo and serves an owner-only socket; the `omihomo` CLI and the QML
+A root-owned daemon embeds Mixray and serves an owner-only socket; the `omixoro` CLI and the QML
 widget are its clients. Vocabulary is in `GLOSSARY.md`, decisions in `docs/adr/`.
 Plugin and the daemon/CLI are updated together.
 
@@ -12,7 +12,7 @@ Plugin and the daemon/CLI are updated together.
    and allowlisted: never a path, unit or environment value (ADR-0001, ADR-0006).
 2. **Downloads cannot change listeners, paths or privileges.** The running config is built from
    typed settings plus an allowlisted subscription (ADR-0005).
-3. **mixray stays behind `core.Core`.** Nothing outside `internal/core/mixray` imports it;
+3. **Mixray stays behind `core.Core`.** Nothing outside `internal/core/mixray` imports it;
    `TestOnlyTheAdapterImportsProxyEngines` enforces this.
 
 ## Hit every surface

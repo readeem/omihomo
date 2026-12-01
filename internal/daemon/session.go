@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 type session struct {

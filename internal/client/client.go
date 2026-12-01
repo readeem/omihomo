@@ -1,4 +1,4 @@
-// Package client talks to the omihomo daemon over its socket.
+// Package client talks to the omixoro daemon over its socket.
 package client
 
 import (
@@ -12,15 +12,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // DefaultSocket is where the daemon listens.
-const DefaultSocket = "/run/omihomo/omihomo.sock"
+const DefaultSocket = "/run/omixoro/omixoro.sock"
 
-// SocketPath is DefaultSocket unless OMIHOMO_SOCKET names another.
+// SocketPath is DefaultSocket unless OMIXORO_SOCKET names another.
 func SocketPath() string {
-	if p := os.Getenv("OMIHOMO_SOCKET"); p != "" {
+	if p := os.Getenv("OMIXORO_SOCKET"); p != "" {
 		return p
 	}
 	return DefaultSocket

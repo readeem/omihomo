@@ -7,8 +7,8 @@ import (
 
 	"github.com/readeem/mixray/constant"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func TestTheCoreOwnsEverythingButTheProfile(t *testing.T) {
@@ -67,7 +67,7 @@ func TestTailscaleListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(raw.Listeners) != 1 || raw.Listeners[0]["listen"] != "127.0.0.1" || raw.Listeners[0]["port"] != tailscalePort {
-		t.Errorf("listeners = %v, want Omihomo's loopback listener for tailscaled", raw.Listeners)
+		t.Errorf("listeners = %v, want Omixoro's loopback listener for tailscaled", raw.Listeners)
 	}
 }
 
@@ -100,7 +100,7 @@ func TestPrimaryGroupBacksGlobal(t *testing.T) {
 			t.Errorf("the profile's own GLOBAL survived: %v", g)
 		}
 	}
-	if rules[1].Source != protocol.SourceOmihomo || rules[1].Target != globalGroup {
+	if rules[1].Source != protocol.SourceOmixoro || rules[1].Target != globalGroup {
 		t.Errorf("rules = %+v, want the tailnet rules after the owner's", rules)
 	}
 
@@ -165,27 +165,27 @@ func TestDisablingGeneratedRulesPreservesTheIntegration(t *testing.T) {
 	cfg := testConfig()
 	cfg.Tailscale = true
 	cfg.TailnetProxy = true
-	cfg.OmihomoRulesDisabled = true
+	cfg.OmixoroRulesDisabled = true
 	raw, listed, err := rawConfig(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range listed {
-		if r.Source == protocol.SourceOmihomo {
+		if r.Source == protocol.SourceOmixoro {
 			t.Fatalf("disabled rule runs: %+v", r)
 		}
 	}
 	if len(raw.Listeners) == 0 {
 		t.Fatal("disabling routing rules disabled the integration listener")
 	}
-	cfg.OmihomoRulesDisabled = false
+	cfg.OmixoroRulesDisabled = false
 	_, listed, err = rawConfig(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	count := 0
 	for _, r := range listed {
-		if r.Source == protocol.SourceOmihomo {
+		if r.Source == protocol.SourceOmixoro {
 			count++
 		}
 	}

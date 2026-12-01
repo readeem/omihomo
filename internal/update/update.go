@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	Repository   = "https://github.com/readeem/omihomo"
+	Repository   = "https://github.com/readeem/omixoro"
 	MaxPackage   = 128 << 20
 	MaxInstaller = 32 << 20
 )
@@ -137,12 +137,12 @@ func (u *Updater) Apply(ctx context.Context, action, version string) error {
 	}
 	// Ignore TMPDIR: privileged callers must not stage in a directory chosen
 	// by the invoking account. MkdirTemp creates this directory with mode 0700.
-	dir, err := os.MkdirTemp("/tmp", "omihomo-package-")
+	dir, err := os.MkdirTemp("/tmp", "omixoro-package-")
 	if err != nil {
 		return fmt.Errorf("create private package directory: %w", err)
 	}
 	defer os.RemoveAll(dir)
-	name := "omihomo-" + r.version + "-" + r.pkgrel + "-x86_64.pkg.tar.zst"
+	name := "omixoro-" + r.version + "-" + r.pkgrel + "-x86_64.pkg.tar.zst"
 	path := dir + "/" + name
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -167,11 +167,11 @@ func (u *Updater) Apply(ctx context.Context, action, version string) error {
 }
 
 func (u *Updater) readRelease(ctx context.Context, origin string) (release, error) {
-	data, err := u.read(ctx, origin+"/omihomo-release.txt", 1024)
+	data, err := u.read(ctx, origin+"/omixoro-release.txt", 1024)
 	if err != nil {
 		return release{}, err
 	}
-	sig, err := u.read(ctx, origin+"/omihomo-release.txt.sig", ed25519.SignatureSize)
+	sig, err := u.read(ctx, origin+"/omixoro-release.txt.sig", ed25519.SignatureSize)
 	if err != nil {
 		return release{}, err
 	}
@@ -179,7 +179,7 @@ func (u *Updater) readRelease(ctx context.Context, origin string) (release, erro
 		return release{}, errors.New("release signature verification failed")
 	}
 	lines := strings.Split(string(data), "\n")
-	if len(lines) != 9 || lines[0] != "OMIHOMO-RELEASE-1" || lines[8] != "" || lines[3] != "arch=x86_64" {
+	if len(lines) != 9 || lines[0] != "OMIXORO-RELEASE-1" || lines[8] != "" || lines[3] != "arch=x86_64" {
 		return release{}, errors.New("invalid signed release format or architecture")
 	}
 	values := make([]string, 7)

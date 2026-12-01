@@ -15,7 +15,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // Config is everything a Core needs to run. The daemon builds it from its
@@ -28,8 +28,8 @@ type Config struct {
 	TUNRedirect          bool
 	Tailscale            bool
 	TailnetProxy         bool
-	OmihomoRulesDisabled bool
-	// PrimaryGroup is the group global mode and Omihomo's own rules send
+	OmixoroRulesDisabled bool
+	// PrimaryGroup is the group global mode and Omixoro's own rules send
 	// traffic through. Empty, or a name absent from the profile, means the
 	// first visible select group, falling back to the first visible group.
 	// If all groups are hidden, they remain eligible. The chosen group is
@@ -146,7 +146,7 @@ func PrimaryGroup(groups []Group, want string) string {
 // Rule matches traffic and sends it to Target, a group, a proxy, DIRECT or
 // REJECT. Value is empty for MATCH. Params are trailing flags such as
 // "no-resolve". Source is one of the protocol's rule sources, user or
-// subscription; a Core adds the omihomo rules itself.
+// subscription; a Core adds the omixoro rules itself.
 type Rule struct {
 	Type   string
 	Value  string

@@ -1,6 +1,6 @@
 package core
 
-import "github.com/readeem/omihomo/internal/protocol"
+import "github.com/readeem/omixoro/internal/protocol"
 
 // IntegrationRules describes generated routing rules independently of whether
 // their category is enabled, so disabled rules remain inspectable.
@@ -10,7 +10,7 @@ func IntegrationRules(cfg Config) []Rule {
 		return out
 	}
 	add := func(typ, value, target string, params ...string) {
-		out = append(out, Rule{Type: typ, Value: value, Target: target, Params: params, Source: protocol.SourceOmihomo})
+		out = append(out, Rule{Type: typ, Value: value, Target: target, Params: params, Source: protocol.SourceOmixoro})
 	}
 	if cfg.TailnetProxy {
 		add("IP-CIDR", "100.64.0.0/10", "GLOBAL", "no-resolve")

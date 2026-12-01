@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 import "Model.js" as Model
 
-// State for the Omihomo panel. Reads use one connection to the daemon's socket
+// State for the Omixoro panel. Reads use one connection to the daemon's socket
 // (internal/protocol): requests carry an id and get one reply
 // each, and the daemon pushes every change on the streams this panel
 // subscribed to, whoever made it. Settings edits use the CLI to save the
@@ -15,9 +15,9 @@ import "Model.js" as Model
 Item {
   id: root
 
-  // `OMIHOMO_SOCKET` points the panel at another daemon, as it does the CLI.
-  property string socketPath: Quickshell.env("OMIHOMO_SOCKET") || "/run/omihomo/omihomo.sock"
-  property string cliPath: "/usr/bin/omihomo"
+  // `OMIXORO_SOCKET` points the panel at another daemon, as it does the CLI.
+  property string socketPath: Quickshell.env("OMIXORO_SOCKET") || "/run/omixoro/omixoro.sock"
+  property string cliPath: "/usr/bin/omixoro"
   property bool panelOpen: false
 
   // The protocol this widget speaks. A daemon that greets with another one is
@@ -753,7 +753,7 @@ Item {
   function edit(args, done) {
     if (editor.running || _editDone !== null) return 0
     _editDone = done
-    editor.command = ["/usr/bin/env", "OMIHOMO_SOCKET=" + socketPath, cliPath].concat(args)
+    editor.command = ["/usr/bin/env", "OMIXORO_SOCKET=" + socketPath, cliPath].concat(args)
     editor.running = true
     return 1
   }
@@ -800,7 +800,7 @@ Item {
   function setCore(name) {
     if (busy || !streamsReady(["status"]) || coreChoices.indexOf(name) < 0) return
     pendingCore = name
-    reportDone(name === coreName ? "Saving core preference…" : "Switching to " + name + "…")
+    reportDone(name === coreName ? "Saving transport preference…" : "Switching transport to " + name + "…")
     _coreCall = edit(["set", "core", "--", name], function(result, error) {
       root._coreCall = 0
       root.pendingCore = ""

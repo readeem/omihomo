@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/core/connlog"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core/connlog"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func TestHistoryGroupsRejectedRoutesUnderReject(t *testing.T) {

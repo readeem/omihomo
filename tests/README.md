@@ -6,7 +6,7 @@ depend on the proxy first: switching it can briefly interrupt connections.
 
 1. Build with `mise run package`. Never publish a locally modified build as a release.
 2. Note the old subscription names, active subscription, mode, TUN and primary group. Keep the
-   original `~/.local/share/omihomo` for recovery.
+   original `~/.local/share/omixoro` for recovery.
 3. Run `./tools/test-cutover.sh` yourself. It installs the package, claims and migrates your
    account, backs up the installed plugin, links this checkout and restarts the shell.
 4. Compare subscriptions, active selection and typed settings. Test switching subscriptions,
@@ -14,26 +14,26 @@ depend on the proxy first: switching it can briefly interrupt connections.
    Add a subscription with a private URL on stdin; update it and confirm a failure keeps its
    cached content. Test refreshes while running and stopped.
 5. Toggle TUN and acceleration separately; check browsing, DNS, LAN access, and Tailscale
-   coexistence if installed. Toggle the Tailscale integration and confirm only Omihomo's
-   tailscaled drop-in is added and removed. Check `journalctl -u omihomo.service -b` for errors.
+   coexistence if installed. Toggle the Tailscale integration and confirm only Omixoro's
+   tailscaled drop-in is added and removed. Check `journalctl -u omixoro.service -b` for errors.
 6. Verify the old install is gone:
 
    ```sh
    stat -c '%a %n' /usr/bin/mihomo
    getcap /usr/bin/mihomo
-   systemctl --user is-active omihomo.service omihomo-subscription-update.timer
-   systemctl is-active omihomo.service omihomo.socket
+   systemctl --user is-active omixoro.service omixoro-subscription-update.timer
+   systemctl is-active omixoro.service omixoro.socket
    ```
 
    Old mihomo should be `755` with no capabilities, the old user units inactive or not found,
    and the system units active. The old hooks must be absent from `/usr/share/libalpm/hooks/`,
-   and the old `~/.local/bin/omihomo` launcher absent.
-7. Restart `omihomo.service`, then reboot, once with the proxy on and once off: it should restore
+   and the old `~/.local/bin/omixoro` launcher absent.
+7. Restart `omixoro.service`, then reboot, once with the proxy on and once off: it should restore
    its on/off state, settings and cached subscription. An offline boot keeps cached content, and
    refresh retries once connectivity returns.
-8. Run `sudo /usr/bin/omihomo claim` again; subscriptions must remain. From a second account the
+8. Run `sudo /usr/bin/omixoro claim` again; subscriptions must remain. From a second account the
    socket must be inaccessible, and even root's client request is refused.
-9. Remove `omihomo`. Both system units must stop while `/var/lib/omihomo` stays. Reinstall
+9. Remove `omixoro`. Both system units must stop while `/var/lib/omixoro` stays. Reinstall
    and claim to verify retained subscriptions and settings.
 
 10. On a stable Omarchy install, open the widget's keyboard panel and settings, and reorder a rule
@@ -77,5 +77,5 @@ these endpoints cannot exempt a downloaded URL from address validation. DNS boot
 contact the configured resolver before the HTTPS fallback is approved.
 
 For CLI-driven downloads, keep the widget open to answer the prompt, or use
-`omihomo download list` and `omihomo download allow <id>` / `deny <id>` in another terminal.
+`omixoro download list` and `omixoro download allow <id>` / `deny <id>` in another terminal.
 Approvals are never saved and pending requests expire if nobody answers.

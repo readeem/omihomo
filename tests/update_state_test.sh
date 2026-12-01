@@ -4,9 +4,9 @@ umask 077
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 project_root=$(cd "$here/.." && pwd)
-test_root=$(mktemp -d /tmp/omihomo-update-state.XXXXXX)
+test_root=$(mktemp -d /tmp/omixoro-update-state.XXXXXX)
 cleanup() {
-  [[ $test_root == /tmp/omihomo-update-state.* ]] && rm -rf -- "$test_root"
+  [[ $test_root == /tmp/omixoro-update-state.* ]] && rm -rf -- "$test_root"
 }
 trap cleanup EXIT
 mkdir "$test_root/runtime" "$test_root/config" "$test_root/fixtures"
@@ -20,7 +20,7 @@ installed=1.0.0-1
 available=1.0.1-1
 plugin=1.0.0
 update=true
-url=https://github.com/readeem/omihomo/releases/tag/v1.0.1
+url=https://github.com/readeem/omixoro/releases/tag/v1.0.1
 case ${0##*/} in
   error) printf '%s\n' '{"error":"Network unavailable"}'; exit 1 ;;
   malformed) printf '%s\n' 'not json'; exit ;;
@@ -47,7 +47,7 @@ for fixture in 'good command' error malformed array multiple url type downgrade 
   ln -s command "$test_root/fixtures/$fixture"
 done
 
-output=$(OMIHOMO_UPDATE_FIXTURES="$test_root/fixtures" WAYLAND_DISPLAY='' QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME='' \
+output=$(OMIXORO_UPDATE_FIXTURES="$test_root/fixtures" WAYLAND_DISPLAY='' QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME='' \
   XDG_RUNTIME_DIR="$test_root/runtime" QS_DISABLE_CRASH_HANDLER=1 \
   timeout --kill-after=2s 45s qs --no-color -p "$test_root/config" 2>&1) || {
   printf '%s\n' "$output" >&2

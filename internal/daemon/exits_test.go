@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/daemon"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/daemon"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func TestExitsCrossSubscriptionChainingAndActiveExit(t *testing.T) {

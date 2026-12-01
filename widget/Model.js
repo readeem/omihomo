@@ -1,4 +1,4 @@
-// Pure data helpers for the Omihomo panel. Everything here either reads a
+// Pure data helpers for the Omixoro panel. Everything here either reads a
 // message from the daemon's socket, or formats a value for display; nothing
 // touches QML types, so tests/model_test.js runs the same functions under node.
 
@@ -192,7 +192,7 @@ function daemonError(error) {
   case "fetch_failed": return "Subscription fetch failed"
   case "rejected": return "The subscription is not usable"
   case "busy": return "The core is busy"
-  case "forbidden": return "This account does not own Omihomo"
+  case "forbidden": return "This account does not own Omixoro"
   default: return "The core refused the change"
   }
 }
@@ -253,7 +253,7 @@ function subscriptionUsage(sub) {
 function readRules(data) {
   var list = data && typeof data === "object" ? data.rules : null
   var out = { own: [], injected: [], subscription: [], effective: [], document: [],
-    omihomoDisabled: !!data && data.omihomo_disabled === true, subscriptionDisabled: !!data && data.subscription_disabled === true }
+    omixoroDisabled: !!data && data.omihomo_disabled === true, subscriptionDisabled: !!data && data.subscription_disabled === true }
   if (!Array.isArray(list)) return out
   for (var i = 0; i < list.length; i++) {
     var entry = list[i]
@@ -297,7 +297,7 @@ function rulePresentation(state, expanded, subscription) {
       rules: state.own.filter(function(r) { return r.category === entry.category.id }), top: i + 1, own: true })
     else if (state.own[own]) addRule(state.own[own], "own", i + 1)
   })
-  addCategory({ id: "omihomo", name: "Tailscale", disabled: state.omihomoDisabled, rules: state.injected, own: false })
+  addCategory({ id: "omixoro", name: "Tailscale", disabled: state.omixoroDisabled, rules: state.injected, own: false })
   addCategory({ id: "subscription", name: subscription || "Subscription", disabled: state.subscriptionDisabled, rules: state.subscription, own: false })
   return { categories: categories, rows: rows }
 }
@@ -474,7 +474,7 @@ function groupForConfig(groups, name) {
   return ""
 }
 
-// Last delay mihomo recorded for a config, 0 when it has never been tested.
+// Zero means the config has never been tested.
 function historyDelay(entry) {
   if (!entry || !entry.history || typeof entry.history.length !== "number") return 0
   var last = entry.history[entry.history.length - 1]
@@ -541,7 +541,7 @@ function readConnections(data, nowMs) {
       id: text(entry.id),
       host: connectionHost(entry),
       network: text(entry.network).toUpperCase(),
-      process: baseName(entry.process) || (text(entry.inbound) === "inner" ? "mihomo" : ""),
+      process: baseName(entry.process) || (text(entry.inbound) === "inner" ? "mixray" : ""),
       inbound: text(entry.inbound),
       processStatus: text(entry.process_status),
       processReason: text(entry.process_reason),
@@ -623,7 +623,6 @@ function baseName(path) {
 var PRIVATE_CIDRS = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
   "169.254.0.0/16", "100.64.0.0/10"]
 
-// A pasted URL, host:port, or bare host, reduced to the host mihomo matches on.
 function ruleQueryHost(query) {
   return text(query).trim().toLowerCase()
     .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")

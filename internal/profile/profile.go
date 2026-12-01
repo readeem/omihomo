@@ -21,9 +21,9 @@ import (
 	"github.com/dlclark/regexp2"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/fetch"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/fetch"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // Links reads a list of share links into proxies as a subscription's YAML
@@ -157,7 +157,7 @@ func (d *Document) Build(bodies map[string][]byte) (p core.Profile, dropped []st
 		b.names[name] = true
 	}
 	if len(d.proxies) > maxProxies || len(d.groups) > maxGroups || len(d.rules) > maxRules {
-		return core.Profile{}, nil, fmt.Errorf("%w: it holds more proxies, groups or rules than omihomo runs", ErrInvalid)
+		return core.Profile{}, nil, fmt.Errorf("%w: it holds more proxies, groups or rules than omixoro runs", ErrInvalid)
 	}
 	for i, m := range d.proxies {
 		px, err := Proxy(m)
@@ -329,7 +329,7 @@ func (b *builder) providers() error {
 				continue
 			}
 			if len(b.proxies) >= maxProxies {
-				return fmt.Errorf("%w: its providers hold more proxies than omihomo runs", ErrInvalid)
+				return fmt.Errorf("%w: its providers hold more proxies than omixoro runs", ErrInvalid)
 			}
 			px.Name = b.unique(px.Name)
 			b.proxies = append(b.proxies, px)
@@ -540,7 +540,7 @@ func (b *builder) groups() ([]core.Group, error) {
 			}
 		}
 		if len(g.Members) == 0 {
-			return nil, fmt.Errorf("%w: group %q has no proxy omihomo can run", ErrInvalid, g.Name)
+			return nil, fmt.Errorf("%w: group %q has no proxy omixoro can run", ErrInvalid, g.Name)
 		}
 		out = append(out, g)
 	}

@@ -10,8 +10,8 @@ import "Model.js" as Model
 Panel {
   id: root
 
-  moduleName: "dev.readeem.omihomo"
-  ipcTarget: "dev.readeem.omihomo"
+  moduleName: "dev.readeem.omixoro"
+  ipcTarget: "dev.readeem.omixoro"
   manageIpc: false
 
   property string view: "configs"
@@ -41,7 +41,7 @@ Panel {
   property string categoryEditing: ""
   property string categoryTarget: ""
   readonly property var categoryChoices: [{ value: "", label: "No category" }].concat(
-    omihomo.ruleDocument.filter(function(e) { return !!e.category }).map(function(e) {
+    omixoro.ruleDocument.filter(function(e) { return !!e.category }).map(function(e) {
       return { value: e.category.id, label: e.category.name }
     })).concat(newRuleCategory !== "" ? [{ value: "new", label: newRuleCategory }] : [])
   property int ruleTargetIndex: 0
@@ -62,25 +62,25 @@ Panel {
   property double nowMs: Date.now()
 
   readonly property Theme theme: Theme { bar: root.bar; emoji: EmojiImages {} }
-  readonly property Service service: omihomo
+  readonly property Service service: omixoro
   readonly property UpdateService updater: updateService
-  readonly property color barIconColor: omihomo.coreActive ? barForeground : Qt.darker(barForeground, 1.55)
+  readonly property color barIconColor: omixoro.coreActive ? barForeground : Qt.darker(barForeground, 1.55)
 
-  readonly property string installerPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omihomo-install.sh")).replace(/^file:\/\//, ""))
+  readonly property string installerPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omixoro-install.sh")).replace(/^file:\/\//, ""))
   // Without a daemon to talk to, the panel is one card saying why, and the
   // commands that fix it, run in a terminal since they ask for a password.
   readonly property var setup: {
-    switch (omihomo.link) {
+    switch (omixoro.link) {
     case "absent": return { section: "SETUP", title: "Core not installed",
-      text: "Omihomo runs the proxy as a system service that this panel controls. Installing it:",
-      steps: ["verifies the latest signed release on GitHub", "installs the omihomo package",
+      text: "Omixoro runs the proxy as a system service that this panel controls. Installing it:",
+      steps: ["verifies the latest signed release on GitHub", "installs the omixoro package",
         "claims the core for this account"],
       actions: [{ button: "Install core", tag: "install…", key: "i", hint: "asks for your password in a terminal",
         command: Util.shellQuote(installerPath) + " install" }] }
     case "outdated": return { section: "UPDATE REQUIRED", title: "Core is older than this widget",
       text: "The installed core speaks an older protocol, so this panel cannot use it until it is updated. Updating:",
       steps: ["updates this widget through Omarchy", "verifies the latest signed release on GitHub",
-        "updates the omihomo package"],
+        "updates the omixoro package"],
       actions: [{ button: "Update", tag: "update…", key: "i", hint: "asks for your password in a terminal",
         command: Util.shellQuote(installerPath) + " update" }] }
     case "newer": return { section: "UPDATE REQUIRED", title: "Widget is older than the core",
@@ -91,7 +91,7 @@ Panel {
     // A core whose setup stopped before claim refuses this account just as
     // one owned by another account does, so both ways out are offered.
     case "refused": return { section: "OWNERSHIP", title: "Core not available to this account",
-      text: omihomo.lastError || "Setup has not finished, or another account owns the core.",
+      text: omixoro.lastError || "Setup has not finished, or another account owns the core.",
       steps: [], actions: [
         { button: "Finish setup", tag: "setup…", key: "i",
           hint: "resumes the install; never takes the core from another account",
@@ -100,39 +100,39 @@ Panel {
           hint: "moves control of the core to this account",
           command: Util.shellQuote(installerPath) + " claim" }] }
     case "busy": return { section: "CORE", title: "Core busy",
-      text: omihomo.lastError, steps: [], actions: [] }
+      text: omixoro.lastError, steps: [], actions: [] }
     }
-    return { section: "CORE", title: "Connecting…", text: "Waiting for the Omihomo core to answer.",
+    return { section: "CORE", title: "Connecting…", text: "Waiting for the Omixoro core to answer.",
       steps: [], actions: [] }
   }
   // The key of the setup action handed to the terminal, until the link
   // changes, so a reopened panel says it is under way. A cancelled run leaves
   // the link, and so this, as it was.
   property string setupStarted: ""
-  readonly property bool coreAlert: omihomo.pendingDownloads.length > 0 || omihomo.link === "outdated" || omihomo.link === "newer"
-    || omihomo.link === "refused"
+  readonly property bool coreAlert: omixoro.pendingDownloads.length > 0 || omixoro.link === "outdated" || omixoro.link === "newer"
+    || omixoro.link === "refused"
 
-  readonly property bool configsReady: omihomo.groupsReady
-  readonly property bool tunRedirectBlocked: omihomo.coreState === "degraded"
-    && omihomo.tunRedirectActive
+  readonly property bool configsReady: omixoro.groupsReady
+  readonly property bool tunRedirectBlocked: omixoro.coreState === "degraded"
+    && omixoro.tunRedirectActive
   readonly property bool compactHeader: view === "rules" || view === "conns" || view === "settings"
 
-  readonly property var visibleGroups: Model.userGroups(omihomo.groups)
+  readonly property var visibleGroups: Model.userGroups(omixoro.groups)
   readonly property string browsedGroup: Model.groupByName(visibleGroups, browseGroup)
-    ? browseGroup : omihomo.primaryGroup
+    ? browseGroup : omixoro.primaryGroup
   readonly property var browsedGroupEntry: Model.groupByName(visibleGroups, browsedGroup)
   readonly property var visibleConfigs: browsedGroupEntry
     ? Model.filterNames(browsedGroupEntry.all, configFilter) : []
   readonly property var delaySpan: Model.delaySpan(browsedGroupEntry
-    ? browsedGroupEntry.all.map(function(name) { return omihomo.configDelay(name) }) : [])
+    ? browsedGroupEntry.all.map(function(name) { return omixoro.configDelay(name) }) : [])
   readonly property string testedText: {
-    var at = omihomo.groupTestedAt[browsedGroup]
+    var at = omixoro.groupTestedAt[browsedGroup]
     return at ? "tested " + Model.relativeSince(at, nowMs) : "not tested yet"
   }
 
   readonly property var ruleTargets: {
     var targets = ruleType === "SUB-RULE"
-      ? omihomo.subRules.map(function(name) { return { value: name, label: name, description: "sub-rule" } }) : Model.ruleTargets(visibleGroups, omihomo.exits)
+      ? omixoro.subRules.map(function(name) { return { value: name, label: name, description: "sub-rule" } }) : Model.ruleTargets(visibleGroups, omixoro.exits)
     if (editingRule > 0 && savedRuleTarget !== "" && !targets.some(function(target) { return target.value === savedRuleTarget }))
       targets.push({ value: savedRuleTarget, label: savedRuleTarget, description: "unavailable in this subscription" })
     return targets
@@ -141,11 +141,11 @@ Panel {
   readonly property string ruleTarget: ruleTargets.length > 0 ? ruleTargets[Math.max(0, Math.min(ruleTargetIndex, ruleTargets.length - 1))].value : ""
   readonly property string ruleFormError: Model.validateRule(ruleType, ruleFormValue, ruleTarget)
 
-  readonly property var effectiveRules: omihomo.effectiveRules
-  readonly property var ruleTest: Model.testRules(effectiveRules, ruleQuery, omihomo.routing)
+  readonly property var effectiveRules: omixoro.effectiveRules
+  readonly property var ruleTest: Model.testRules(effectiveRules, ruleQuery, omixoro.routing)
   readonly property string ruleHitTarget: ruleTest.hit >= 0 ? effectiveRules[ruleTest.hit].target : ""
   readonly property var ruleTally: Model.ruleTargetTally(effectiveRules)
-  readonly property var rulePresentation: Model.rulePresentation(omihomo.ruleState, expandedCategories, omihomo.activeSubscription)
+  readonly property var rulePresentation: Model.rulePresentation(omixoro.ruleState, expandedCategories, omixoro.activeSubscription)
   readonly property var ruleCategories: rulePresentation.categories
   readonly property var ruleEntries: rulePresentation.rows
 
@@ -171,14 +171,14 @@ Panel {
   }
 
   function toggleCategory(category) {
-    if (editingRule > 0 || categoryEditing !== "" || omihomo.ruleSaving) return
-    omihomo.categoryAction(category.disabled ? "enable" : "disable", category.id)
+    if (editingRule > 0 || categoryEditing !== "" || omixoro.ruleSaving) return
+    omixoro.categoryAction(category.disabled ? "enable" : "disable", category.id)
   }
 
   function moveCategory(category, delta) {
     var to = category.top + delta
-    if (!category.own || editingRule > 0 || to < 1 || to > omihomo.ruleDocument.length) return
-    omihomo.moveRuleEntry(category.top, to, function() {
+    if (!category.own || editingRule > 0 || to < 1 || to > omixoro.ruleDocument.length) return
+    omixoro.moveRuleEntry(category.top, to, function() {
       root.focusRow("category", root.ruleCategories.findIndex(function(c) { return c.id === category.id }))
       root.scrollCursorIntoView()
     })
@@ -194,8 +194,8 @@ Panel {
 
   function saveCategory() {
     var name = rulesView.categoryField.text.trim()
-    if (name === "" || omihomo.ruleSaving) return
-    omihomo.categoryAction("rename", categoryEditing, name, function() {
+    if (name === "" || omixoro.ruleSaving) return
+    omixoro.categoryAction("rename", categoryEditing, name, function() {
       root.categoryEditing = ""
       rulesView.categoryField.text = ""
       root.endEdit()
@@ -208,65 +208,65 @@ Panel {
     rulesView.bulkSelector.openPicker()
   }
 
-  readonly property var flows: omihomo.connectionFlows
+  readonly property var flows: omixoro.connectionFlows
   readonly property double largestStack: {
     var most = 0
-    for (let i = 0; i < omihomo.connectionStacks.length; i++) {
-      const stack = omihomo.connectionStacks[i]
+    for (let i = 0; i < omixoro.connectionStacks.length; i++) {
+      const stack = omixoro.connectionStacks[i]
       most = Math.max(most, stack.download + stack.upload)
     }
     return most
   }
 
   readonly property string statusText: {
-    if (!omihomo.streamsReady(["status"]) && omihomo.link === "connecting") return "RECONNECTING"
-    var parts = [Model.stateLabel(omihomo.coreState).toUpperCase()]
-    if (omihomo.coreRunning) {
-      if (omihomo.effectiveMode !== "") parts.push(omihomo.effectiveMode + " mode")
-      if (omihomo.tunActive) parts.push("TUN")
+    if (!omixoro.streamsReady(["status"]) && omixoro.link === "connecting") return "RECONNECTING"
+    var parts = [Model.stateLabel(omixoro.coreState).toUpperCase()]
+    if (omixoro.coreRunning) {
+      if (omixoro.effectiveMode !== "") parts.push(omixoro.effectiveMode + " mode")
+      if (omixoro.tunActive) parts.push("TUN")
     }
-    if (omihomo.coreDetail !== "") parts.push(omihomo.coreDetail)
+    if (omixoro.coreDetail !== "") parts.push(omixoro.coreDetail)
     return parts.join(" · ")
   }
-  readonly property string uptimeText: omihomo.startedMs > 0 && omihomo.coreRunning
-    ? Model.formatDuration(nowMs - omihomo.startedMs) : "—"
-  readonly property string egressText: omihomo.traceTesting ? "testing…"
-    : omihomo.traceFailed ? "failed" : omihomo.egressIp || "—"
+  readonly property string uptimeText: omixoro.startedMs > 0 && omixoro.coreRunning
+    ? Model.formatDuration(nowMs - omixoro.startedMs) : "—"
+  readonly property string egressText: omixoro.traceTesting ? "testing…"
+    : omixoro.traceFailed ? "failed" : omixoro.egressIp || "—"
   readonly property string egressTooltip: {
     const lines = []
-    if (!omihomo.traceTesting) {
-      if (omihomo.traceFailure !== "") lines.push(omihomo.traceFailure)
-      if (omihomo.egressIpv6 !== "") lines.push("IPv6 " + omihomo.egressIpv6)
-      if (omihomo.activeExit !== "" && omihomo.hopTrace.ip !== "") {
-        const hop = omihomo.hopTrace
+    if (!omixoro.traceTesting) {
+      if (omixoro.traceFailure !== "") lines.push(omixoro.traceFailure)
+      if (omixoro.egressIpv6 !== "") lines.push("IPv6 " + omixoro.egressIpv6)
+      if (omixoro.activeExit !== "" && omixoro.hopTrace.ip !== "") {
+        const hop = omixoro.hopTrace
         lines.push("Hop " + hop.ip + (hop.ipv6 !== "" && hop.ipv6 !== hop.ip ? " · " + hop.ipv6 : ""))
       }
     }
     return lines.concat("Check again · r").join("\n")
   }
-  readonly property string latencyText: omihomo.traceTesting || omihomo.traceFailed ? "—"
-    : Model.formatDelay(omihomo.egressLatency)
+  readonly property string latencyText: omixoro.traceTesting || omixoro.traceFailed ? "—"
+    : Model.formatDelay(omixoro.egressLatency)
   readonly property string latencyTooltip: {
-    const hop = omihomo.hopTrace.latency
-    if (omihomo.traceTesting || omihomo.activeExit === "" || hop <= 0) return "Check again · r"
+    const hop = omixoro.hopTrace.latency
+    if (omixoro.traceTesting || omixoro.activeExit === "" || hop <= 0) return "Check again · r"
     const lines = ["Machine to hop · " + Model.formatDelay(hop)]
-    if (!omihomo.traceFailed) {
-      const difference = omihomo.egressLatency - hop
+    if (!omixoro.traceFailed) {
+      const difference = omixoro.egressLatency - hop
       lines.push("Through exit vs. hop · " + (difference > 0 ? "+" : "") + difference + " ms")
     }
     return lines.concat("Check again · r").join("\n")
   }
 
-  readonly property bool errorInView: omihomo.lastError !== "" && (view === "subs"
-    ? omihomo.errorScope.indexOf("sub:") === 0
-    : omihomo.errorScope === view || view === "settings" && omihomo.errorScope === "core-select")
-  readonly property bool headerError: omihomo.lastError !== "" && !errorInView
-  readonly property string headerMessage: headerError ? omihomo.lastError
-    : omihomo.actionStatus
-  readonly property bool subscriptionFailed: omihomo.lastError !== "" && omihomo.errorScope.indexOf("sub:") === 0
+  readonly property bool errorInView: omixoro.lastError !== "" && (view === "subs"
+    ? omixoro.errorScope.indexOf("sub:") === 0
+    : omixoro.errorScope === view || view === "settings" && omixoro.errorScope === "core-select")
+  readonly property bool headerError: omixoro.lastError !== "" && !errorInView
+  readonly property string headerMessage: headerError ? omixoro.lastError
+    : omixoro.actionStatus
+  readonly property bool subscriptionFailed: omixoro.lastError !== "" && omixoro.errorScope.indexOf("sub:") === 0
 
   function errorAt(scope) {
-    return omihomo.lastError !== "" && omihomo.errorScope === scope
+    return omixoro.lastError !== "" && omixoro.errorScope === scope
   }
 
   function shortRuleType(type) {
@@ -281,7 +281,7 @@ Panel {
   function navRowsFor() {
     var rows = []
     var i
-    if (!omihomo.installed) {
+    if (!omixoro.installed) {
       for (i = 0; i < setup.actions.length; i++) rows.push({ s: "install", i: i })
       return rows
     }
@@ -302,7 +302,7 @@ Panel {
       }
       break
     case "subs":
-      for (i = 0; i < omihomo.subscriptions.length; i++) rows.push({ s: "sub", i: i })
+      for (i = 0; i < omixoro.subscriptions.length; i++) rows.push({ s: "sub", i: i })
       rows.push({ s: "subUrl" }, { s: "subSubmit" })
       break
     case "rules":
@@ -311,18 +311,18 @@ Panel {
       if (ruleFormOpen) rows.push({ s: "ruleValue" }, { s: "ruleType" }, { s: "ruleCategory" }, { s: "ruleTarget" }, { s: "ruleEnabled" })
       break
     case "conns":
-      for (i = 0; i < omihomo.connectionStacks.length; i++) rows.push({ s: "conn", i: i })
+      for (i = 0; i < omixoro.connectionStacks.length; i++) rows.push({ s: "conn", i: i })
       break
     case "settings":
       rows.push({ s: "mode" }, { s: "dns" })
       rows.push({ s: "tun" }, { s: "tunRedirect" })
-      if (omihomo.tailscalePresent) rows.push({ s: "tailscale" }, { s: "tailnetProxy" })
+      if (omixoro.tailscalePresent) rows.push({ s: "tailscale" }, { s: "tailnetProxy" })
       rows.push({ s: "subscriptionUpdates" }, { s: "checkUpdates" })
       if (updater.updateAvailable) rows.push({ s: "update" })
       if (updater.releaseUrl !== "") rows.push({ s: "releaseNotes" })
       rows.push({ s: "uninstall" })
-      if (omihomo.coreChoices.length > 1)
-        for (i = 0; i < omihomo.coreChoices.length; i++) rows.push({ s: "core", i: i })
+      if (omixoro.coreChoices.length > 1)
+        for (i = 0; i < omixoro.coreChoices.length; i++) rows.push({ s: "core", i: i })
       break
     }
     return rows
@@ -380,11 +380,11 @@ Panel {
     case "config": cycleGroup(delta); break
     case "mode": cycleMode(delta); break
     case "core": focusRow("core", cursorRow.i + delta); break
-    case "tun": omihomo.toggleTun(); break
-    case "tunRedirect": omihomo.toggleTunRedirect(); break
-    case "tailscale": omihomo.toggleTailscale(); break
-    case "tailnetProxy": omihomo.toggleTailnetProxy(); break
-    case "subscriptionUpdates": omihomo.toggleSubscriptionUpdates(); break
+    case "tun": omixoro.toggleTun(); break
+    case "tunRedirect": omixoro.toggleTunRedirect(); break
+    case "tailscale": omixoro.toggleTailscale(); break
+    case "tailnetProxy": omixoro.toggleTailnetProxy(); break
+    case "subscriptionUpdates": omixoro.toggleSubscriptionUpdates(); break
     case "ruleType": cycleRuleType(delta); break
     case "ruleTarget": cycleRuleTarget(delta); break
     }
@@ -409,23 +409,23 @@ Panel {
     case "ruleEnabled": ruleEnabled = !ruleEnabled; openRuleForm(); break
     case "ruleTest": beginEdit(rulesView.testField); break
     case "ruleType": rulesView.typeSelector.openPicker(); break
-    case "rule": editRule(omihomo.rules[cursorRow.i]); break
+    case "rule": editRule(omixoro.rules[cursorRow.i]); break
     case "ruleValue": beginEdit(rulesView.valueField); break
     case "ruleTarget": rulesView.selector.openPicker(); break
     case "choice": if (activeSelector) activeSelector.pick(cursorRow.i); break
     case "conn": activateConnectionAt(cursorRow.i); break
     case "mode": cycleMode(1); break
     case "dns": settingsView.selector.openPicker(); break
-    case "tun": omihomo.toggleTun(); break
-    case "tunRedirect": omihomo.toggleTunRedirect(); break
-    case "tailscale": omihomo.toggleTailscale(); break
-    case "tailnetProxy": omihomo.toggleTailnetProxy(); break
-    case "subscriptionUpdates": omihomo.toggleSubscriptionUpdates(); break
+    case "tun": omixoro.toggleTun(); break
+    case "tunRedirect": omixoro.toggleTunRedirect(); break
+    case "tailscale": omixoro.toggleTailscale(); break
+    case "tailnetProxy": omixoro.toggleTailnetProxy(); break
+    case "subscriptionUpdates": omixoro.toggleSubscriptionUpdates(); break
     case "checkUpdates": checkUpdates(); break
-    case "update": updateOmihomo(); break
+    case "update": updateOmixoro(); break
     case "releaseNotes": openReleaseNotes(); break
     case "uninstall": uninstallCore(); break
-    case "core": omihomo.setCore(omihomo.coreChoices[cursorRow.i]); break
+    case "core": omixoro.setCore(omixoro.coreChoices[cursorRow.i]); break
     }
   }
 
@@ -435,15 +435,15 @@ Panel {
       const sub = subscriptionAt(cursorRow.i)
       if (sub) removeSubscription(sub.name)
     } else if (cursorRow.s === "rule") {
-      const rule = omihomo.rules[cursorRow.i]
-      if (rule) omihomo.removeRule(rule.index)
+      const rule = omixoro.rules[cursorRow.i]
+      if (rule) omixoro.removeRule(rule.index)
     } else if (cursorRow.s === "conn") {
       activateConnectionAt(cursorRow.i)
     }
   }
 
   function handleTextKey(key) {
-    if (!omihomo.installed) {
+    if (!omixoro.installed) {
       const action = setup.actions.find(a => a.key === key.toLowerCase())
       if (action) runSetup(action)
       return
@@ -457,21 +457,21 @@ Panel {
     }
     switch (key) {
     case "M": openView(view === "settings" ? "configs" : "settings"); return
-    case "s": omihomo.toggleCore(); return
-    case "t": omihomo.toggleTun(); return
+    case "s": omixoro.toggleCore(); return
+    case "t": omixoro.toggleTun(); return
     case "m": cycleMode(1); return
     case "c": openView("conns"); return
     case "n": newRule(); return
-    case "r": omihomo.refresh(); omihomo.refreshTrace(); return
+    case "r": omixoro.refresh(); omixoro.refreshTrace(); return
     }
     if (view === "configs") {
       if (key === "d") testSelectedConfig()
       else if (key === "D") {
-        if (omihomo.pingTestsRunning) omihomo.cancelDelayTest()
-        else omihomo.testGroup(browsedGroup)
+        if (omixoro.pingTestsRunning) omixoro.cancelDelayTest()
+        else omixoro.testGroup(browsedGroup)
       }
       else if (key === "g") cycleGroup(1)
-      else if (key === "p") omihomo.setPrimaryGroup(browsedGroup)
+      else if (key === "p") omixoro.setPrimaryGroup(browsedGroup)
       else if (key === "/") openFilter()
     } else if (view === "subs") {
       if (key === "u") updateSelectedSubscription()
@@ -480,14 +480,14 @@ Panel {
       if (key === "/" && activeSelector) beginEdit(activeSelector.field)
       else if (key === "/") { focusRow("ruleTest"); beginEdit(rulesView.testField) }
     } else if (view === "conns") {
-      if (key === "A") omihomo.closeAllConnections()
-      else if (key === "L") omihomo.clearConnectionLog()
+      if (key === "A") omixoro.closeAllConnections()
+      else if (key === "L") omixoro.clearConnectionLog()
     } else if (view === "settings") {
-      if (key === "A") omihomo.toggleTunRedirect()
-      else if (key === "T") omihomo.toggleTailscale()
-      else if (key === "P") omihomo.toggleTailnetProxy()
+      if (key === "A") omixoro.toggleTunRedirect()
+      else if (key === "T") omixoro.toggleTailscale()
+      else if (key === "P") omixoro.toggleTailnetProxy()
       else if (key === "u") checkUpdates()
-      else if (key === "U") updateOmihomo()
+      else if (key === "U") updateOmixoro()
     }
   }
 
@@ -536,7 +536,7 @@ Panel {
   }
 
   function hintsFor(name) {
-    if (!omihomo.installed) return setup.actions.map(a => ({ keys: a.key, label: a.button.split(" ")[0].toLowerCase(), key: a.key }))
+    if (!omixoro.installed) return setup.actions.map(a => ({ keys: a.key, label: a.button.split(" ")[0].toLowerCase(), key: a.key }))
       .concat([{ keys: "esc", label: "close", key: "esc" }])
     if (activeSelector) return [
       { keys: "↵", label: "pick", key: "enter" }, { keys: "/", label: "filter", key: "/" },
@@ -546,9 +546,9 @@ Panel {
     switch (name) {
     case "configs": return [
       { keys: "↵", label: "select", key: "enter" }, { keys: "d", label: "test", key: "d" },
-      { keys: "D", label: omihomo.pingTestsRunning ? "cancel test" : "test all", key: "D" }, { keys: "g", label: "group", key: "g" },
+      { keys: "D", label: omixoro.pingTestsRunning ? "cancel test" : "test all", key: "D" }, { keys: "g", label: "group", key: "g" },
       { keys: "s", label: "core", key: "s" }].filter(function(hint) {
-        return omihomo.coreActive || (hint.key !== "d" && hint.key !== "D")
+        return omixoro.coreActive || (hint.key !== "d" && hint.key !== "D")
       })
     case "subs": return [
       { keys: "↵", label: "activate", key: "enter" }, { keys: "u", label: "update", key: "u" },
@@ -600,29 +600,29 @@ Panel {
   }
 
   function subscriptionAt(index) {
-    var list = omihomo.subscriptions
+    var list = omixoro.subscriptions
     return list.length === 0 ? null : list[Math.max(0, Math.min(index, list.length - 1))]
   }
 
   function connectionAt(index) {
-    var list = omihomo.connectionStacks
+    var list = omixoro.connectionStacks
     return list.length === 0 ? null : list[Math.max(0, Math.min(index, list.length - 1))]
   }
 
   function activateConnectionAt(index) {
     var stack = connectionAt(index)
     if (!stack) return
-    if (stack.open) omihomo.closeStack(stack)
+    if (stack.open) omixoro.closeStack(stack)
   }
 
   function activateSubscriptionAt(index) {
     var sub = subscriptionAt(index)
-    if (sub && !sub.active) omihomo.activateSubscription(sub.name)
+    if (sub && !sub.active) omixoro.activateSubscription(sub.name)
   }
 
   function updateSelectedSubscription() {
     var sub = cursorRow && cursorRow.s === "sub" ? subscriptionAt(cursorRow.i) : null
-    omihomo.updateSubscription(sub ? sub.name : omihomo.activeSubscription)
+    omixoro.updateSubscription(sub ? sub.name : omixoro.activeSubscription)
   }
 
   function removeSubscription(name) {
@@ -631,7 +631,7 @@ Panel {
       return
     }
     removeArmed = ""
-    omihomo.removeSubscription(name)
+    omixoro.removeSubscription(name)
   }
 
   function browseGroupAt(index) {
@@ -649,9 +649,9 @@ Panel {
   }
 
   function cycleMode(delta) {
-    var index = Model.MODES.indexOf(omihomo.effectiveMode)
+    var index = Model.MODES.indexOf(omixoro.effectiveMode)
     var next = (index < 0 ? 0 : index + delta + Model.MODES.length) % Model.MODES.length
-    omihomo.setMode(Model.MODES[next])
+    omixoro.setMode(Model.MODES[next])
   }
 
   function cycleRuleType(delta) {
@@ -665,12 +665,12 @@ Panel {
 
   function chooseConfigAt(index) {
     var name = visibleConfigs[index]
-    if (name && browsedGroupEntry && browsedGroupEntry.selectable) omihomo.selectConfig(browsedGroup, name)
+    if (name && browsedGroupEntry && browsedGroupEntry.selectable) omixoro.selectConfig(browsedGroup, name)
   }
 
   function testSelectedConfig() {
-    if (cursorRow && cursorRow.s === "config") omihomo.testConfig(visibleConfigs[cursorRow.i])
-    else if (omihomo.currentConfig !== "") omihomo.testConfig(omihomo.currentConfig)
+    if (cursorRow && cursorRow.s === "config") omixoro.testConfig(visibleConfigs[cursorRow.i])
+    else if (omixoro.currentConfig !== "") omixoro.testConfig(omixoro.currentConfig)
   }
 
   function runSetup(action) {
@@ -684,7 +684,7 @@ Panel {
     updater.check()
   }
 
-  function updateOmihomo() {
+  function updateOmixoro() {
     if (!bar || !updater.updateAvailable) return
     bar.run("omarchy-launch-floating-terminal-with-presentation "
       + Util.shellQuote(Util.shellQuote(installerPath) + " update"))
@@ -692,7 +692,7 @@ Panel {
   }
 
   function openReleaseNotes() {
-    if (/^https:\/\/github\.com\/readeem\/omihomo\/releases\/tag\/v[0-9]+\.[0-9]+\.[0-9]+$/.test(updater.releaseUrl))
+    if (/^https:\/\/github\.com\/readeem\/omixoro\/releases\/tag\/v[0-9]+\.[0-9]+\.[0-9]+$/.test(updater.releaseUrl))
       Qt.openUrlExternally(updater.releaseUrl)
   }
 
@@ -703,7 +703,7 @@ Panel {
       uninstallArmed = true
       return
     }
-    bar.run("omarchy-launch-floating-terminal-with-presentation " + Util.shellQuote("sudo pacman -R omihomo"))
+    bar.run("omarchy-launch-floating-terminal-with-presentation " + Util.shellQuote("sudo pacman -R omixoro"))
     close()
   }
 
@@ -713,32 +713,32 @@ Panel {
       beginEdit(subscriptionsView.urlField)
       return
     }
-    omihomo.addSubscription(subFormUrl)
+    omixoro.addSubscription(subFormUrl)
     subscriptionsView.urlField.text = ""
     endEdit()
   }
 
   function ruleMoveTarget(index, delta) {
-    var rule = omihomo.rules[index - 1]
+    var rule = omixoro.rules[index - 1]
     if (!rule) return 0
     if (!rule.category) {
       var entry = ruleEntries.find(function(e) { return e.kind === "own" && e.rule.index === index })
-      return entry && entry.top + delta > 0 && entry.top + delta <= omihomo.ruleDocument.length ? entry.top + delta : 0
+      return entry && entry.top + delta > 0 && entry.top + delta <= omixoro.ruleDocument.length ? entry.top + delta : 0
     }
-    var siblings = omihomo.rules.filter(function(r) { return r.category === rule.category })
+    var siblings = omixoro.rules.filter(function(r) { return r.category === rule.category })
     var at = siblings.findIndex(function(r) { return r.index === index })
     return siblings[at + delta] ? siblings[at + delta].index : 0
   }
 
   function moveRule(index, delta) {
-    if (editingRule > 0 || categoryEditing !== "" || omihomo.ruleSaving) return
+    if (editingRule > 0 || categoryEditing !== "" || omixoro.ruleSaving) return
     var to = ruleMoveTarget(index, delta)
     if (to <= 0) return
-    var rule = omihomo.rules[index - 1]
-    if (rule.category) omihomo.moveRule(index, to)
+    var rule = omixoro.rules[index - 1]
+    if (rule.category) omixoro.moveRule(index, to)
     else {
       var entry = ruleEntries.find(function(e) { return e.kind === "own" && e.rule.index === index })
-      omihomo.moveRuleEntry(entry.top, to, function() {
+      omixoro.moveRuleEntry(entry.top, to, function() {
         var moved = root.ruleEntries.find(function(e) { return e.kind === "own" && e.top === to })
         if (moved) root.focusRow("rule", moved.i)
         root.scrollCursorIntoView()
@@ -747,7 +747,7 @@ Panel {
   }
 
   function editRule(rule) {
-    if (!rule || omihomo.ruleSaving) return
+    if (!rule || omixoro.ruleSaving) return
     editingRule = rule.index
     editingRuleOriginal = JSON.stringify(rule)
     savedRuleTarget = rule.target
@@ -780,7 +780,7 @@ Panel {
     if (view !== "rules") openView("rules")
     categoryEditing = ""
     ruleFormOpen = true
-    omihomo.clearMessages()
+    omixoro.clearMessages()
     Qt.callLater(function() {
       if (!root.ruleFormOpen) return
       root.focusRow("ruleValue")
@@ -789,20 +789,20 @@ Panel {
   }
 
   function newRule() {
-    if (omihomo.ruleSaving) return
+    if (omixoro.ruleSaving) return
     if (ruleFormOpen) { cancelRuleEdit(); return }
     cancelRuleEdit()
     openRuleForm()
   }
 
   function submitRuleForm() {
-    if (!ruleFormOpen || omihomo.ruleSaving) return
+    if (!ruleFormOpen || omixoro.ruleSaving) return
     if (ruleFormError !== "") {
       focusRow("ruleValue")
       beginEdit(rulesView.valueField)
       return
     }
-    omihomo.addRule(ruleType, ruleFormValue.trim(), ruleTarget, ruleParams, editingRule, ruleCategory === "new" ? "" : ruleCategory, ruleEnabled, ruleCategory === "new" ? newRuleCategory : "")
+    omixoro.addRule(ruleType, ruleFormValue.trim(), ruleTarget, ruleParams, editingRule, ruleCategory === "new" ? "" : ruleCategory, ruleEnabled, ruleCategory === "new" ? newRuleCategory : "")
   }
 
   function openFilter() {
@@ -858,7 +858,7 @@ Panel {
       openView("configs")
       rulesView.valueField.text = ""
       editing = null
-      omihomo.clearMessages()
+      omixoro.clearMessages()
       Qt.callLater(focusPrompt)
     }
   }
@@ -871,15 +871,15 @@ Panel {
   onNavRowsChanged: clampCursor()
 
   Connections {
-    target: omihomo
+    target: omixoro
     function onPendingDownloadsChanged() {
-      if (omihomo.pendingDownloads.length > 0) root.open()
+      if (omixoro.pendingDownloads.length > 0) root.open()
     }
     function onErrorScopeChanged() {
-      var scope = omihomo.errorScope
+      var scope = omixoro.errorScope
       if (root.view !== "subs" || scope.indexOf("sub:") !== 0 || scope === "sub:") return
-      for (let i = 0; i < omihomo.subscriptions.length; i++) {
-        if ("sub:" + omihomo.subscriptions[i].name !== scope) continue
+      for (let i = 0; i < omixoro.subscriptions.length; i++) {
+        if ("sub:" + omixoro.subscriptions[i].name !== scope) continue
         const index = i
         Qt.callLater(function() { subscriptionsView.list.positionViewAtIndex(index, ListView.Contain) })
         return
@@ -890,19 +890,19 @@ Panel {
   UpdateService { id: updateService }
 
   Connections {
-    target: omihomo
+    target: omixoro
     function onRulesChanged() {
-      if (root.editingRule > 0 && JSON.stringify(omihomo.rules[root.editingRule - 1]) !== root.editingRuleOriginal)
+      if (root.editingRule > 0 && JSON.stringify(omixoro.rules[root.editingRule - 1]) !== root.editingRuleOriginal)
         root.cancelRuleEdit()
     }
     function onLinkChanged() { root.setupStarted = "" }
     function onDaemonVersionChanged() {
-      if (omihomo.daemonVersion !== "") updateService.check()
+      if (omixoro.daemonVersion !== "") updateService.check()
     }
   }
 
   Service {
-    id: omihomo
+    id: omixoro
     panelOpen: root.opened
     connectionView: root.opened && root.view === "conns"
     onRuleMoved: function(index) {
@@ -927,30 +927,29 @@ Panel {
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
-    function refresh(): string { omihomo.refresh(); return "ok" }
-    function start(): string { if (!omihomo.coreActive) omihomo.toggleCore(); return "ok" }
-    function stop(): string { if (omihomo.coreActive) omihomo.toggleCore(); return "ok" }
-    function status(): string { return omihomo.coreState }
+    function refresh(): string { omixoro.refresh(); return "ok" }
+    function start(): string { if (!omixoro.coreActive) omixoro.toggleCore(); return "ok" }
+    function stop(): string { if (omixoro.coreActive) omixoro.toggleCore(); return "ok" }
+    function status(): string { return omixoro.coreState }
   }
 
   BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    iconComponent: Component {
-      Item {
-        OmihomoIcon {
-          anchors.centerIn: parent
-          iconSize: Style.space(11)
-          color: root.barIconColor
-          crossed: omihomo.installed && !omihomo.coreActive
-          alertColor: root.coreAlert ? root.theme.urgent : "transparent"
-        }
-      }
+    hasVisualContent: true
+
+    OmixoroIcon {
+      anchors.centerIn: parent
+      iconSize: Math.min(Style.bar.iconSize * 4 / 3, parent.width, parent.height)
+      scale: button.pressScale
+      color: root.barIconColor
+      crossed: omixoro.installed && !omixoro.coreActive
+      alertColor: root.coreAlert ? root.theme.urgent : "transparent"
     }
     onPressed: function(buttonCode) {
-      if (buttonCode === Qt.RightButton) omihomo.toggleCore()
-      else if (buttonCode === Qt.MiddleButton) omihomo.refresh()
+      if (buttonCode === Qt.RightButton) omixoro.toggleCore()
+      else if (buttonCode === Qt.MiddleButton) omixoro.refresh()
       else root.toggle()
     }
   }
@@ -964,7 +963,7 @@ Panel {
     focusTarget: root.activePrompt || keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(420))
     // Setup is one card, so the panel fits it instead of the views' height.
-    contentHeight: panel.cappedContentHeight(omihomo.installed ? Style.space(720) : body.implicitHeight)
+    contentHeight: panel.cappedContentHeight(omixoro.installed ? Style.space(720) : body.implicitHeight)
     padding: 0
     borderSpec: Border.flat(root.theme.outline, 1)
 
@@ -1019,11 +1018,11 @@ Panel {
               radius: width / 2
               color: root.theme.soft
 
-              OmihomoIcon {
+              OmixoroIcon {
                 anchors.centerIn: parent
-                iconSize: Style.space(root.compactHeader ? 16 : 18)
-                color: omihomo.coreActive ? root.theme.accent : root.theme.faint
-                crossed: omihomo.installed && !omihomo.coreActive
+                iconSize: Style.space(root.compactHeader ? 20 : 24)
+                color: omixoro.coreActive ? root.theme.accent : root.theme.faint
+                crossed: omixoro.installed && !omixoro.coreActive
               }
             }
 
@@ -1034,7 +1033,7 @@ Panel {
               PanelText {
                 theme: root.theme
                 Layout.fillWidth: true
-                text: omihomo.activeSubscription !== "" ? omihomo.activeSubscription : "Omihomo"
+                text: omixoro.activeSubscription !== "" ? omixoro.activeSubscription : "Omixoro"
                 color: root.theme.foreground
                 font.pixelSize: root.compactHeader ? Style.font.subtitle : Style.font.heading
                 font.bold: true
@@ -1049,46 +1048,46 @@ Panel {
                   implicitWidth: Style.space(6)
                   implicitHeight: Style.space(6)
                   radius: width / 2
-                  color: omihomo.coreState === "degraded" ? root.theme.urgent
-                    : (omihomo.coreRunning ? root.theme.accent : root.theme.faint)
+                  color: omixoro.coreState === "degraded" ? root.theme.urgent
+                    : (omixoro.coreRunning ? root.theme.accent : root.theme.faint)
                 }
 
                 PanelText {
                   theme: root.theme
                   Layout.fillWidth: true
-                  text: root.compactHeader && omihomo.coreRunning
-                    ? Model.stateLabel(omihomo.coreState).toLowerCase() + " · " + omihomo.effectiveMode
+                  text: root.compactHeader && omixoro.coreRunning
+                    ? Model.stateLabel(omixoro.coreState).toLowerCase() + " · " + omixoro.effectiveMode
                     : root.statusText
-                  color: omihomo.coreState === "degraded" ? root.theme.urgent : root.theme.dim
+                  color: omixoro.coreState === "degraded" ? root.theme.urgent : root.theme.dim
                   elide: Text.ElideRight
                 }
               }
             }
 
             Column {
-              opacity: omihomo.coreActive ? 1 : 0.35
-              visible: root.compactHeader && omihomo.installed
+              opacity: omixoro.coreActive ? 1 : 0.35
+              visible: root.compactHeader && omixoro.installed
               spacing: 0
 
               PanelText {
                 theme: root.theme
-                text: "↓ " + Model.formatRate(omihomo.downloadRate)
+                text: "↓ " + Model.formatRate(omixoro.downloadRate)
                 color: root.theme.foreground
               }
 
               PanelText {
                 theme: root.theme
-                text: "↑ " + Model.formatRate(omihomo.uploadRate)
+                text: "↑ " + Model.formatRate(omixoro.uploadRate)
                 color: root.theme.accent
               }
             }
 
             TrafficGraph {
               theme: root.theme
-              samples: omihomo.trafficHistory
-              capacity: omihomo.trafficHistoryCap
-              opacity: omihomo.coreActive ? 1 : 0.35
-              visible: root.compactHeader && omihomo.installed
+              samples: omixoro.trafficHistory
+              capacity: omixoro.trafficHistoryCap
+              opacity: omixoro.coreActive ? 1 : 0.35
+              visible: root.compactHeader && omixoro.installed
               Layout.preferredWidth: Style.space(70)
               Layout.preferredHeight: Style.space(24)
             }
@@ -1098,30 +1097,30 @@ Panel {
               theme: root.theme
               trackWidth: Style.space(root.compactHeader ? 36 : 44)
               trackHeight: Style.space(root.compactHeader ? 20 : 24)
-              visible: omihomo.installed
-              checked: omihomo.coreActive
-              busy: omihomo.busy
+              visible: omixoro.installed
+              checked: omixoro.coreActive
+              busy: omixoro.busy
               foreground: root.theme.foreground
-              onToggled: omihomo.toggleCore()
+              onToggled: omixoro.toggleCore()
 
               PanelToolTip {
                 visible: powerSwitch.containsMouse
-                text: (omihomo.coreActive ? "Stop mihomo" : "Start mihomo") + " · s"
+                text: (omixoro.coreActive ? "Stop Mixray" : "Start Mixray") + " · s"
                 fontFamily: root.theme.fontFamily
               }
             }
           }
 
           RowLayout {
-            visible: !root.compactHeader && omihomo.installed
-            opacity: omihomo.coreActive ? 1 : 0.35
+            visible: !root.compactHeader && omixoro.installed
+            opacity: omixoro.coreActive ? 1 : 0.35
             Layout.fillWidth: true
             spacing: Style.space(8)
             Layout.topMargin: Style.space(4)
 
             PanelText {
               theme: root.theme
-              text: "↓ " + Model.formatRate(omihomo.downloadRate)
+              text: "↓ " + Model.formatRate(omixoro.downloadRate)
               color: root.theme.foreground
               font.pixelSize: Style.font.body
             }
@@ -1129,7 +1128,7 @@ Panel {
             PanelText {
               theme: root.theme
               Layout.fillWidth: true
-              text: "↑ " + Model.formatRate(omihomo.uploadRate)
+              text: "↑ " + Model.formatRate(omixoro.uploadRate)
               color: root.theme.accent
               font.pixelSize: Style.font.body
             }
@@ -1137,40 +1136,40 @@ Panel {
 
           TrafficGraph {
             theme: root.theme
-            samples: omihomo.trafficHistory
-            capacity: omihomo.trafficHistoryCap
-            opacity: omihomo.coreActive ? 1 : 0.35
-            visible: !root.compactHeader && omihomo.installed
+            samples: omixoro.trafficHistory
+            capacity: omixoro.trafficHistoryCap
+            opacity: omixoro.coreActive ? 1 : 0.35
+            visible: !root.compactHeader && omixoro.installed
             Layout.fillWidth: true
             Layout.preferredHeight: Style.space(44)
             Layout.topMargin: -Style.space(4)
           }
 
           RowLayout {
-            visible: !root.compactHeader && omihomo.installed
+            visible: !root.compactHeader && omixoro.installed
             Layout.fillWidth: true
             spacing: Style.space(8)
 
-            Readout { theme: root.theme; live: omihomo.coreActive; Layout.horizontalStretchFactor: 1; label: "UPTIME"; value: root.uptimeText }
+            Readout { theme: root.theme; live: omixoro.coreActive; Layout.horizontalStretchFactor: 1; label: "UPTIME"; value: root.uptimeText }
             Readout {
               theme: root.theme
-              live: omihomo.coreActive
+              live: omixoro.coreActive
               Layout.horizontalStretchFactor: 1
               label: "EGRESS"
               value: root.egressText
-              faded: omihomo.traceFailed && !omihomo.traceTesting
+              faded: omixoro.traceFailed && !omixoro.traceTesting
               tooltip: root.egressTooltip
-              onActivated: omihomo.refreshTrace()
+              onActivated: omixoro.refreshTrace()
             }
             Readout {
               theme: root.theme
-              live: omihomo.coreActive
+              live: omixoro.coreActive
               Layout.horizontalStretchFactor: 1
               label: "LATENCY"
               value: root.latencyText
-              faded: omihomo.traceFailed && !omihomo.traceTesting
+              faded: omixoro.traceFailed && !omixoro.traceTesting
               tooltip: root.latencyTooltip
-              onActivated: omihomo.refreshTrace()
+              onActivated: omixoro.refreshTrace()
             }
           }
         }
@@ -1188,7 +1187,7 @@ Panel {
         }
 
         ColumnLayout {
-          visible: !omihomo.installed
+          visible: !omixoro.installed
           Layout.fillWidth: true
           Layout.fillHeight: true
           Layout.margins: Style.space(14)
@@ -1221,10 +1220,10 @@ Panel {
                 Layout.margins: Style.space(8)
                 spacing: Style.space(12)
 
-                OmihomoIcon {
+                OmixoroIcon {
                   Layout.alignment: Qt.AlignTop
                   Layout.topMargin: Style.space(2)
-                  iconSize: Style.space(20)
+                  iconSize: Style.space(24)
                   color: root.theme.dim
                   alertColor: root.coreAlert ? root.theme.urgent : "transparent"
                 }
@@ -1300,7 +1299,7 @@ Panel {
                   section: "install"
                   rowIndex: index
                   title: modelData.button + (root.updater.availableVersion !== ""
-                    && (omihomo.link === "absent" || omihomo.link === "outdated" && root.updater.updateAvailable)
+                    && (omixoro.link === "absent" || omixoro.link === "outdated" && root.updater.updateAvailable)
                     ? " " + Model.releaseLabel(root.updater.availableVersion) : "")
                   keyHint: modelData.key
                   subtitle: root.setupStarted === modelData.key
@@ -1325,7 +1324,7 @@ Panel {
         }
 
         Rectangle {
-          visible: omihomo.installed
+          visible: omixoro.installed
           Layout.fillWidth: true
           Layout.leftMargin: Style.space(14)
           Layout.rightMargin: Style.space(14)
@@ -1342,9 +1341,9 @@ Panel {
             spacing: Style.space(4)
 
           ViewTab { panel: root; target: "configs"; number: 1; label: "Configs"; count: root.browsedGroupEntry ? String(root.browsedGroupEntry.all.length) : "" }
-          ViewTab { panel: root; target: "subs"; number: 2; label: "Subs"; count: root.subscriptionFailed && root.view !== "subs" ? "!" : String(omihomo.subscriptions.length); alert: root.subscriptionFailed && root.view !== "subs" }
+          ViewTab { panel: root; target: "subs"; number: 2; label: "Subs"; count: root.subscriptionFailed && root.view !== "subs" ? "!" : String(omixoro.subscriptions.length); alert: root.subscriptionFailed && root.view !== "subs" }
           ViewTab { panel: root; target: "rules"; number: 3; label: "Rules"; count: String(root.effectiveRules.length) }
-          ViewTab { panel: root; target: "conns"; number: 4; label: "Conns"; count: String(omihomo.openConnectionCount) }
+          ViewTab { panel: root; target: "conns"; number: 4; label: "Conns"; count: String(omixoro.openConnectionCount) }
 
           ViewTab {
             panel: root
@@ -1358,7 +1357,7 @@ Panel {
         }
 
         Item {
-          visible: omihomo.installed
+          visible: omixoro.installed
           Layout.fillWidth: true
           Layout.fillHeight: true
 
@@ -1442,13 +1441,13 @@ Panel {
       objectName: "directDownloadPrompt"
       anchors.fill: parent
       theme: root.theme
-      readonly property var download: omihomo.pendingDownloads.length > 0 ? omihomo.pendingDownloads[0] : null
+      readonly property var download: omixoro.pendingDownloads.length > 0 ? omixoro.pendingDownloads[0] : null
       title: "Download without your proxy?"
       acceptText: "Allow once · y"
       messages: download ? [download.label,
         "Your proxy could not connect. A direct download exposes your IP to the server and the destination to your network provider. HTTPS still protects the contents.",
         "Allow only this download. Permission expires after use."] : []
-      onDecided: function(allow) { omihomo.decideDownload(download.id, allow) }
+      onDecided: function(allow) { omixoro.decideDownload(download.id, allow) }
     }
 
   }

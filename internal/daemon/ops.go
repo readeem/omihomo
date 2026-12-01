@@ -19,11 +19,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/core/connlog"
-	"github.com/readeem/omihomo/internal/httpcause"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/state"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/core/connlog"
+	"github.com/readeem/omixoro/internal/httpcause"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/state"
 )
 
 // Bounds on what a client may name in one call.
@@ -776,7 +776,7 @@ func (d *server) rules(ctx context.Context) (protocol.RuleList, *protocol.Error)
 	cfg := d.runConfig(s, p)
 	for _, r := range core.IntegrationRules(cfg) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),
-			Source: protocol.SourceOmihomo, Category: "omihomo", Disabled: s.OmihomoRulesDisabled, Inactive: s.OmihomoRulesDisabled})
+			Source: protocol.SourceOmixoro, Category: protocol.SourceOmixoro, Disabled: s.OmixoroRulesDisabled, Inactive: s.OmixoroRulesDisabled})
 	}
 	for _, r := range rewriteSubscriptionRules(p.Rules, primary, activeExit) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),
@@ -796,7 +796,7 @@ func (d *server) rules(ctx context.Context) (protocol.RuleList, *protocol.Error)
 	for _, set := range p.RuleSets {
 		sets = append(sets, set.Name)
 	}
-	return protocol.RuleList{Rules: out, Entries: s.Rules, OmihomoDisabled: s.OmihomoRulesDisabled,
+	return protocol.RuleList{Rules: out, Entries: s.Rules, OmixoroDisabled: s.OmixoroRulesDisabled,
 		SubscriptionDisabled: s.SubscriptionRulesDisabled, RuleSets: sets, SubRules: slices.Sorted(maps.Keys(p.SubRules))}, nil
 }
 

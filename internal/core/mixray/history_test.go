@@ -22,8 +22,8 @@ import (
 	snifferType "github.com/readeem/mixray/constant/sniffer"
 	"github.com/readeem/mixray/tunnel"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func TestHistoryIncludesProxiedDNSConnections(t *testing.T) {
@@ -55,7 +55,7 @@ func TestHistoryIncludesProxiedDNSConnections(t *testing.T) {
 		t.Fatalf("stopped DNS snapshot = %+v, %v", snapshot, err)
 	}
 	page, err := c.ConnectionHistory(t.Context(), protocol.ConnectionHistoryArgs{})
-	if err != nil || len(page.Rows) != 1 || page.Rows[0].Process != "mihomo" || page.Rows[0].ProcessStatus != protocol.ProcessInternal || page.Rows[0].Inbound != "inner" || page.Rows[0].Download != 3 || page.Rows[0].Upload != 3 {
+	if err != nil || len(page.Rows) != 1 || page.Rows[0].Process != "mixray" || page.Rows[0].ProcessStatus != protocol.ProcessInternal || page.Rows[0].Inbound != "inner" || page.Rows[0].Download != 3 || page.Rows[0].Upload != 3 {
 		t.Fatalf("DNS history = %+v, %v", page, err)
 	}
 }

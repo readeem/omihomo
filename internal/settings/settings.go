@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 	rulesFile    = "rules.json"
 )
 
-// Dir is $XDG_CONFIG_HOME/omihomo, or ~/.config/omihomo when that is unset
+// Dir is $XDG_CONFIG_HOME/omixoro, or ~/.config/omixoro when that is unset
 // or relative.
 func Dir() (string, error) {
 	base := os.Getenv("XDG_CONFIG_HOME")
@@ -36,7 +36,7 @@ func Dir() (string, error) {
 		}
 		base = filepath.Join(home, ".config")
 	}
-	return filepath.Join(base, "omihomo"), nil
+	return filepath.Join(base, "omixoro"), nil
 }
 
 // Default is what a fresh install runs.

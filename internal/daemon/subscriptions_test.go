@@ -18,11 +18,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/readeem/omihomo/internal/client"
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/core/fakecore"
-	"github.com/readeem/omihomo/internal/daemon"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/client"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/core/fakecore"
+	"github.com/readeem/omixoro/internal/daemon"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // origin is an HTTPS server whose answers a test changes as it goes.
@@ -1199,13 +1199,13 @@ func TestCategoryCompilationSurvivesRefreshAndRollsBack(t *testing.T) {
 			{Type: "MATCH", Target: "REJECT"},
 		}}},
 	}
-	args := owned(protocol.Settings{Tailscale: true, OmihomoRulesDisabled: true, SubscriptionRulesDisabled: true}, entries...)
+	args := owned(protocol.Settings{Tailscale: true, OmixoroRulesDisabled: true, SubscriptionRulesDisabled: true}, entries...)
 	call[protocol.Status](t, c, protocol.OpApply, args)
 	call[protocol.Status](t, c, protocol.OpStart, nil)
 	assert := func() {
 		t.Helper()
 		cfg, _ := h.core.Config()
-		if len(cfg.Profile.Rules) != 2 || cfg.Profile.Rules[0].Value != "first.example" || cfg.Profile.Rules[1].Value != "standalone.example" || !cfg.OmihomoRulesDisabled || !cfg.Tailscale {
+		if len(cfg.Profile.Rules) != 2 || cfg.Profile.Rules[0].Value != "first.example" || cfg.Profile.Rules[1].Value != "standalone.example" || !cfg.OmixoroRulesDisabled || !cfg.Tailscale {
 			t.Fatalf("compiled routing: %+v", cfg)
 		}
 		listed := call[protocol.RuleList](t, c, protocol.OpRules, nil)

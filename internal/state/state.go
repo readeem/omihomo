@@ -20,12 +20,12 @@ import (
 	"regexp"
 	"syscall"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 const (
 	// DefaultDir is the daemon's state directory.
-	DefaultDir = "/var/lib/omihomo"
+	DefaultDir = "/var/lib/omixoro"
 
 	settingsFile      = "settings.json"
 	subscriptionsFile = "subscriptions.json"

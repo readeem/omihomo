@@ -14,7 +14,7 @@ import (
 	"github.com/metacubex/bbolt"
 	dberrors "github.com/metacubex/bbolt/errors"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 const (

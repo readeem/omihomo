@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/readeem/omihomo/internal/client"
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/core/fakecore"
-	"github.com/readeem/omihomo/internal/daemon"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/client"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/core/fakecore"
+	"github.com/readeem/omixoro/internal/daemon"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 type harness struct {
@@ -49,7 +49,7 @@ func serve(t *testing.T, ownerUID int, opts ...daemon.ConfigOpt) *harness {
 // serveCore is serve with a core of the caller's choosing.
 func serveCore(t *testing.T, ownerUID int, c core.Core, opts ...daemon.ConfigOpt) *harness {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "omihomo-test-") // short: socket paths are limited
+	dir, err := os.MkdirTemp("", "omixoro-test-") // short: socket paths are limited
 	if err != nil {
 		t.Fatal(err)
 	}

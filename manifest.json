@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "dev.readeem.omihomo",
-  "name": "Omihomo",
-  "version": "1.2.1",
+  "id": "dev.readeem.omixoro",
+  "name": "Omixoro",
+  "version": "1.3.0",
   "author": "readeem",
   "license": "GPL-3.0-only",
-  "description": "Manage a mihomo proxy core from the Omarchy bar: subscriptions, groups, configs, rules, latency, and live connections.",
+  "description": "Manage Mixray from the Omarchy bar: subscriptions, groups, configs, rules, latency, and live connections.",
   "kinds": [
     "bar-widget"
   ],
@@ -13,8 +13,8 @@
     "barWidget": "widget/Panel.qml"
   },
   "barWidget": {
-    "displayName": "Omihomo",
-    "description": "Start and stop mihomo, switch subscriptions and configs, edit rules, and watch live connections.",
+    "displayName": "Omixoro",
+    "description": "Start and stop Mixray, switch subscriptions and configs, edit rules, and watch live connections.",
     "category": "Network",
     "allowMultiple": false,
     "defaultSection": "right"

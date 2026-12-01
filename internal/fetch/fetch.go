@@ -20,8 +20,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/readeem/omihomo/internal/httpcause"
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/httpcause"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 // Limits and timeouts.

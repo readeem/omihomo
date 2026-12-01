@@ -17,17 +17,18 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/readeem/omihomo/internal/client"
-	"github.com/readeem/omihomo/internal/core/mixray"
-	"github.com/readeem/omihomo/internal/migration"
-	"github.com/readeem/omihomo/internal/owner"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/settings"
+	"github.com/readeem/omixoro/internal/client"
+	"github.com/readeem/omixoro/internal/core/mixray"
+	"github.com/readeem/omixoro/internal/migration"
+	"github.com/readeem/omixoro/internal/owner"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/settings"
 )
 
 var (
-	_        migration.Core = (*mixray.Core)(nil)
-	oldUnits                = []string{"omihomo-subscription-update.timer", "omihomo-subscription-update.service", "omihomo-subscription-startup.service", "omihomo.service"}
+	_                 migration.Core = (*mixray.Core)(nil)
+	legacyServiceUnit                = "omihomo.service"
+	oldUnits                         = []string{"omihomo-subscription-update.timer", "omihomo-subscription-update.service", "omihomo-subscription-startup.service", legacyServiceUnit}
 )
 
 type cutover struct {
@@ -50,9 +51,9 @@ type cutover struct {
 
 func (a *app) claimInstall(ctx context.Context, legacyData, legacyConfig string, keepOwner bool) error {
 	if os.Geteuid() != 0 {
-		return errors.New("claim needs root: run sudo omihomo claim")
+		return errors.New("claim needs root: run sudo omixoro claim")
 	}
-	lock, err := os.OpenFile("/var/lib/.omihomo-claim.lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0o600)
+	lock, err := os.OpenFile("/var/lib/.omixoro-claim.lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return err
 	}
@@ -98,8 +99,8 @@ func (a *app) claimInstall(ctx context.Context, legacyData, legacyConfig string,
 		return errors.New("the invoking account has no numeric group")
 	}
 	asOwner := func(ctx context.Context, args ...string) error {
-		cmd := exec.CommandContext(ctx, "/usr/bin/runuser", append([]string{"-u", account.Username, "--", "/usr/bin/omihomo"}, args...)...)
-		cmd.Env = []string{"PATH=/usr/bin", "LANG=C", "OMIHOMO_SOCKET=" + client.DefaultSocket, "XDG_CONFIG_HOME=" + legacyConfig}
+		cmd := exec.CommandContext(ctx, "/usr/bin/runuser", append([]string{"-u", account.Username, "--", "/usr/bin/omixoro"}, args...)...)
+		cmd.Env = []string{"PATH=/usr/bin", "LANG=C", "OMIXORO_SOCKET=" + client.DefaultSocket, "XDG_CONFIG_HOME=" + legacyConfig}
 		cmd.Stderr = a.env.Stderr
 		return cmd.Run()
 	}
@@ -166,7 +167,7 @@ func (c *cutover) run(ctx context.Context) (err error) {
 	}
 	running := false
 	for _, unit := range active {
-		if unit == serviceUnit {
+		if unit == legacyServiceUnit {
 			running = true
 		}
 	}
@@ -324,29 +325,29 @@ func (c *cutover) run(ctx context.Context) (err error) {
 // placed them before the claim.
 func (c *cutover) writeSettings(v protocol.ApplyArgs) error {
 	// Only the owner may follow a dotfile manager's directory link.
-	if info, err := c.config.Lstat("omihomo"); err == nil && info.Mode()&os.ModeSymlink != 0 {
+	if info, err := c.config.Lstat("omixoro"); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return nil
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	files := settings.Encode(v)
 	for _, f := range files {
-		if _, err := c.config.Lstat("omihomo/" + f.Name); err == nil {
+		if _, err := c.config.Lstat("omixoro/" + f.Name); err == nil {
 			return nil
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
-	if err := c.config.Mkdir("omihomo", 0o700); err == nil {
-		c.undo = append(c.undo, func() error { return c.config.Remove("omihomo") })
-		if err := c.config.Lchown("omihomo", c.uid, c.gid); err != nil {
+	if err := c.config.Mkdir("omixoro", 0o700); err == nil {
+		c.undo = append(c.undo, func() error { return c.config.Remove("omixoro") })
+		if err := c.config.Lchown("omixoro", c.uid, c.gid); err != nil {
 			return err
 		}
 	} else if !errors.Is(err, fs.ErrExist) {
 		return err
 	}
 	for _, f := range files {
-		name := "omihomo/" + f.Name
+		name := "omixoro/" + f.Name
 		file, err := c.config.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, 0o600)
 		if err != nil {
 			return err

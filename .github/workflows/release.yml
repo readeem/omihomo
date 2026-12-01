@@ -77,9 +77,9 @@ jobs:
           VERSION: ${{ needs.checks.outputs.version }}
         run: |
           cd dist
-          checked=("omihomo-$VERSION-x86_64.tar.gz" "omihomo-$VERSION-vendor.tar.gz"
-            "omihomo-$VERSION-1-x86_64.pkg.tar.zst" "omihomo-update-$VERSION-x86_64")
-          assets=(omihomo-release.txt omihomo-release.txt.sig)
+          checked=("omixoro-$VERSION-x86_64.tar.gz" "omixoro-$VERSION-vendor.tar.gz"
+            "omixoro-$VERSION-1-x86_64.pkg.tar.zst" "omixoro-update-$VERSION-x86_64")
+          assets=(omixoro-release.txt omixoro-release.txt.sig omihomo-release.txt omihomo-release.txt.sig)
           for f in "${checked[@]}"; do
             sha256sum --check "$f.sha256"
             assets+=("$f" "$f.sha256")

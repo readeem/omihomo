@@ -13,14 +13,14 @@ import (
 	"github.com/readeem/mixray/log"
 	"github.com/readeem/mixray/tunnel"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
-// What Omihomo runs around a subscription: everything here belongs to the
+// What Omixoro runs around a subscription: everything here belongs to the
 // core, and nothing in a Profile can change it.
 const (
-	tailscaleListener = "omihomo-tailscale"
+	tailscaleListener = "omixoro-tailscale"
 	// Tailscale's interface, MagicDNS resolver and domain. Without the first,
 	// TUN routes what Tailscale already handles; without the others,
 	// dns-hijack swallows the *.ts.net lookups only Tailscale can answer.
@@ -32,13 +32,13 @@ const (
 	tailnetRange        = "100.64.0.0/10"
 	tailnetTUNRuleIndex = 5260
 	// mihomo names its adapter Meta, as every other mihomo-based client does.
-	tunDevice = "omihomo"
+	tunDevice = "omixoro"
 	// auto-redirect hands TCP to the kernel through nftables, and only then
 	// may the stack be mixed: mixed without the redirect carries no TCP at
 	// all. Without it, gVisor tunnels everything in userspace.
 	tunRedirectStack   = constant.TunMixed
 	tunCompatibleStack = constant.TunGvisor
-	// The global group, which global mode and Omihomo's own rules use.
+	// The global group, which global mode and Omixoro's own rules use.
 	globalGroup = "GLOBAL"
 )
 
@@ -47,7 +47,7 @@ var (
 	// The loopback proxy for applications that do not use TUN.
 	mixedPort = 7890
 	// The loopback proxy tailscaled dials when the Tailscale integration is
-	// on. It is Omihomo's own listener, so tailscaled's drop-in never depends
+	// on. It is Omixoro's own listener, so tailscaled's drop-in never depends
 	// on the subscription.
 	tailscalePort = 7899
 
@@ -207,7 +207,7 @@ func rawConfig(cfg core.Config) (*config.RawConfig, []protocol.Rule, error) {
 			raw.SubRules[name] = append(raw.SubRules[name], line)
 		}
 	}
-	rules := withOmihomoRules(p.Rules, cfg)
+	rules := withOmixoroRules(p.Rules, cfg)
 	listed := make([]protocol.Rule, 0, len(rules))
 	for _, r := range rules {
 		line, err := ruleLine(r)
@@ -259,11 +259,11 @@ func checkGroupNumbers(g core.Group) error {
 	return nil
 }
 
-// withOmihomoRules puts the integrations' rules after the owner's leading
+// withOmixoroRules puts the integrations' rules after the owner's leading
 // rules and before everything else. They send traffic through the global
 // group, so without a primary group there are none.
-func withOmihomoRules(rules []core.Rule, cfg core.Config) []core.Rule {
-	if cfg.OmihomoRulesDisabled {
+func withOmixoroRules(rules []core.Rule, cfg core.Config) []core.Rule {
+	if cfg.OmixoroRulesDisabled {
 		return rules
 	}
 	own := core.IntegrationRules(cfg)

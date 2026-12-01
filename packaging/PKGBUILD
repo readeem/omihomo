@@ -1,29 +1,31 @@
 # Maintainer: readeem <https://github.com/readeem>
 #
 # The build fills in pkgver and the checksum of the release tarball it built.
-pkgname=omihomo
+pkgname=omixoro
 pkgver=0.0.0
 pkgrel=1
-pkgdesc='Daemon for the Omihomo Omarchy widget: mihomo and Xray proxy cores in a sandboxed system service'
+pkgdesc='Sandboxed Mixray daemon for the Omixoro Omarchy widget'
 arch=('x86_64')
-url='https://github.com/readeem/omihomo'
+url='https://github.com/readeem/omixoro'
 license=('GPL-3.0-only')
 depends=('systemd' 'util-linux' 'jq')
-install=omihomo.install.sh
+conflicts=('omihomo')
+install=omixoro.install.sh
 # A static Go binary, already stripped by the build.
 options=('!strip' '!debug')
-source=("$url/releases/download/v$pkgver/omihomo-$pkgver-x86_64.tar.gz")
+source=("$url/releases/download/v$pkgver/omixoro-$pkgver-x86_64.tar.gz")
 sha256sums=('SKIP')
 
 package() {
-  cd "omihomo-$pkgver"
+  cd "omixoro-$pkgver"
   install -dm755 "$pkgdir/etc/systemd/system/tailscaled.service.d"
-  install -Dm755 omihomo "$pkgdir/usr/bin/omihomo"
-  install -Dm755 omihomo-update "$pkgdir/usr/bin/omihomo-update"
-  install -Dm644 omihomo.service "$pkgdir/usr/lib/systemd/system/omihomo.service"
-  install -Dm644 omihomo.socket "$pkgdir/usr/lib/systemd/system/omihomo.socket"
-  install -Dm644 omihomo-apply.path "$pkgdir/usr/lib/systemd/user/omihomo-apply.path"
-  install -Dm644 omihomo-apply.service "$pkgdir/usr/lib/systemd/user/omihomo-apply.service"
-  install -Dm644 omihomo.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/omihomo.conf"
+  install -Dm755 omixoro "$pkgdir/usr/bin/omixoro"
+  install -Dm755 omixoro-update "$pkgdir/usr/bin/omixoro-update"
+  install -Dm755 migrate-state.sh "$pkgdir/usr/lib/omixoro/migrate-state.sh"
+  install -Dm644 omixoro.service "$pkgdir/usr/lib/systemd/system/omixoro.service"
+  install -Dm644 omixoro.socket "$pkgdir/usr/lib/systemd/system/omixoro.socket"
+  install -Dm644 omixoro-apply.path "$pkgdir/usr/lib/systemd/user/omixoro-apply.path"
+  install -Dm644 omixoro-apply.service "$pkgdir/usr/lib/systemd/user/omixoro-apply.service"
+  install -Dm644 omixoro.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/omixoro.conf"
   install -Dm644 THIRD_PARTY_LICENSES "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_LICENSES"
 }

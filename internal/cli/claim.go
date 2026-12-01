@@ -14,15 +14,15 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
-	"github.com/readeem/omihomo/internal/owner"
+	"github.com/readeem/omixoro/internal/owner"
 )
 
 // The units the package installs; the socket unit is what hands the socket
 // to the owner, since the sandboxed daemon cannot chown it.
 const (
-	serviceUnit   = "omihomo.service"
-	socketUnit    = "omihomo.socket"
-	defaultDropIn = "/etc/systemd/system/omihomo.socket.d/owner.conf"
+	serviceUnit   = "omixoro.service"
+	socketUnit    = "omixoro.socket"
+	defaultDropIn = "/etc/systemd/system/omixoro.socket.d/owner.conf"
 )
 
 func (a *app) claimCommand() *ffcli.Command {
@@ -30,7 +30,7 @@ func (a *app) claimCommand() *ffcli.Command {
 	legacyData := flags.String("legacy-data", "", "old data directory (defaults to the invoking account's .local/share/omihomo)")
 	legacyConfig := flags.String("legacy-config", "", "old config directory (defaults to the invoking account's .config)")
 	keepOwner := flags.Bool("keep-owner", false, "finish installation without transferring another account's ownership")
-	cmd := &ffcli.Command{Name: "claim", ShortUsage: "sudo omihomo claim [flags]",
+	cmd := &ffcli.Command{Name: "claim", ShortUsage: "sudo omixoro claim [flags]",
 		ShortHelp: "make the account that runs sudo the owner",
 		LongHelp: "Records the account that ran sudo as the one owner of this install, gives it the\n" +
 			"daemon's socket, and starts the daemon. The install step runs it after installing\n" +
@@ -56,7 +56,7 @@ type claimer struct {
 
 func (c claimer) claim(ctx context.Context) error {
 	if c.euid != 0 {
-		return errors.New("claim needs root: run sudo omihomo claim from the account that should own omihomo")
+		return errors.New("claim needs root: run sudo omixoro claim from the account that should own omixoro")
 	}
 	uid, err := invokingUID(c.getenv)
 	if err != nil {
@@ -93,14 +93,14 @@ func invokingUID(getenv func(string) string) (int, error) {
 		raw = getenv("PKEXEC_UID")
 	}
 	if raw == "" {
-		return 0, errors.New("claim records the account that ran sudo or pkexec, and found none: run sudo omihomo claim")
+		return 0, errors.New("claim records the account that ran sudo or pkexec, and found none: run sudo omixoro claim")
 	}
 	uid, err := strconv.ParseUint(raw, 10, 31)
 	if err != nil {
 		return 0, fmt.Errorf("the invoking account's uid %q is not a number", raw)
 	}
 	if uid == 0 {
-		return 0, errors.New("root cannot own omihomo: run sudo omihomo claim from the account that should")
+		return 0, errors.New("root cannot own omixoro: run sudo omixoro claim from the account that should")
 	}
 	return int(uid), nil
 }
@@ -108,7 +108,7 @@ func invokingUID(getenv func(string) string) (int, error) {
 // writeDropIn makes the socket unit create the socket as uid's, and reports
 // whether that changed anything.
 func writeDropIn(path string, uid int) (bool, error) {
-	want := []byte("# Written by omihomo claim: the socket belongs to the account that owns omihomo.\n" +
+	want := []byte("# Written by omixoro claim: the socket belongs to the account that owns omixoro.\n" +
 		"[Socket]\nSocketUser=" + strconv.Itoa(uid) + "\n")
 	have, err := os.ReadFile(path)
 	if err == nil && bytes.Equal(have, want) {

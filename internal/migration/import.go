@@ -22,11 +22,11 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/fetch"
-	"github.com/readeem/omihomo/internal/profile"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/state"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/fetch"
+	"github.com/readeem/omixoro/internal/profile"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/state"
 )
 
 type record struct {
@@ -106,7 +106,7 @@ func Prepare(ctx context.Context, source, target string, running bool, engine Co
 	if err := emptyState(target); err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp(filepath.Dir(target), ".omihomo-import-*")
+	dir, err := os.MkdirTemp(filepath.Dir(target), ".omixoro-import-*")
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func (m *Import) Commit() error {
 	if err := emptyState(m.target); err != nil {
 		return err
 	}
-	backup, err := os.MkdirTemp(filepath.Dir(m.target), ".omihomo-before-import-*")
+	backup, err := os.MkdirTemp(filepath.Dir(m.target), ".omixoro-before-import-*")
 	if err != nil {
 		return err
 	}
@@ -456,7 +456,7 @@ func readSettings(root *os.Root) (state.Settings, error) {
 				Redirect bool `yaml:"auto-redirect"`
 			} `yaml:"tun"`
 		} `yaml:"config"`
-		Omihomo struct {
+		Omixoro struct {
 			Group     string `yaml:"primary-group"`
 			Tailscale bool   `yaml:"tailscale"`
 			Tailnet   bool   `yaml:"tailnet-proxy"`
@@ -476,11 +476,11 @@ func readSettings(root *os.Root) (state.Settings, error) {
 	if s.Mode != protocol.ModeRule && s.Mode != protocol.ModeGlobal && s.Mode != protocol.ModeDirect {
 		return s, errors.New("old override has an invalid mode")
 	}
-	if len(old.Omihomo.Group) > 256 || strings.ContainsFunc(old.Omihomo.Group, unicode.IsControl) {
+	if len(old.Omixoro.Group) > 256 || strings.ContainsFunc(old.Omixoro.Group, unicode.IsControl) {
 		return s, errors.New("old primary group is invalid")
 	}
 	s.TUN, s.TUNRedirect = old.Config.TUN.Enable, old.Config.TUN.Redirect
-	s.PrimaryGroup, s.Tailscale, s.TailnetProxy = old.Omihomo.Group, old.Omihomo.Tailscale, old.Omihomo.Tailnet
+	s.PrimaryGroup, s.Tailscale, s.TailnetProxy = old.Omixoro.Group, old.Omixoro.Tailscale, old.Omixoro.Tailnet
 	if len(old.Rules.Append) > 0 || len(old.Rules.Filter) > 0 {
 		return s, errors.New("raw append/filter rules are unsupported; convert them to typed prepend rules before cutover")
 	}

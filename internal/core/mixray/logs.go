@@ -27,7 +27,7 @@ type logTap struct {
 
 // A mark is a debug event the tap logs itself. Debug events reach
 // subscribers whatever the log level, and are not printed.
-const markPrefix = "omihomo: log mark "
+const markPrefix = "omixoro: log mark "
 
 func startLogTap(logger *slog.Logger) *logTap {
 	t := &logTap{}

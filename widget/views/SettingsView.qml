@@ -290,7 +290,7 @@ Item {
             tag: "update…"
             tagTint: view.theme.accent
             tagFilled: true
-            onActivated: view.panel.updateOmihomo()
+            onActivated: view.panel.updateOmixoro()
           }
 
           SettingRow {
@@ -368,7 +368,7 @@ Item {
             visible: view.panel.uninstallArmed
             Layout.fillWidth: true
             Layout.leftMargin: Style.space(8)
-            text: "Removes the omihomo package and stops the service. Subscriptions and settings stay in /var/lib/omihomo."
+            text: "Removes the omixoro package and stops the service. Subscriptions and settings stay in /var/lib/omixoro."
             color: view.theme.dim
             wrapMode: Text.WordWrap
           }
@@ -379,7 +379,7 @@ Item {
         visible: coreControl.visible
         Layout.fillWidth: true
         Layout.topMargin: Style.space(8)
-        title: "CORE"
+        title: "TRANSPORT"
       }
 
       ColumnLayout {

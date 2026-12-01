@@ -15,8 +15,8 @@ import (
 	"github.com/readeem/mixray/constant"
 	"github.com/readeem/mixray/tunnel"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func TestDomainRulesRecoverTLSHost(t *testing.T) {

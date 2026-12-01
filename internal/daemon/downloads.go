@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/readeem/omihomo/internal/fetch"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/state"
+	"github.com/readeem/omixoro/internal/fetch"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/state"
 )
 
 type initialDownload struct{}

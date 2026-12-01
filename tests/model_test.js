@@ -200,7 +200,7 @@ test("rules split by source, and the owner's carry their index", () => {
     [[1, "DOMAIN-SUFFIX,internal.example,DIRECT"], [2, "PROCESS-NAME,syncthing,DIRECT"]])
   assert.deepEqual(rules.injected.map(r => r.value), ["ts.net"])
   assert.deepEqual(rules.subscription.map(r => r.type), ["DOMAIN-KEYWORD", "MATCH"])
-  assert.deepEqual(Model.readRules(null), { own: [], injected: [], subscription: [], effective: [], document: [], omihomoDisabled: false, subscriptionDisabled: false })
+  assert.deepEqual(Model.readRules(null), { own: [], injected: [], subscription: [], effective: [], document: [], omixoroDisabled: false, subscriptionDisabled: false })
 })
 
 test("saved rules with missing targets stay editable but cannot match traffic", () => {
@@ -256,7 +256,7 @@ test("connection labels use the process name and identify internal traffic", () 
     { id: "internal", inbound: "inner" },
     { id: "unknown", inbound: "tun" }
   ])).items
-  assert.deepEqual(items.map(c => c.process), ["firefox", "curl", "mihomo", ""])
+  assert.deepEqual(items.map(c => c.process), ["firefox", "curl", "mixray", ""])
 })
 
 test("a connection snapshot carries a host, a start, and its totals", () => {

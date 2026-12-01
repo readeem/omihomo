@@ -21,7 +21,7 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/stage.sh"
 [[ -n ${XDG_RUNTIME_DIR:-} ]] || { printf 'drive.sh needs XDG_RUNTIME_DIR\n' >&2; exit 2; }
-session=$XDG_RUNTIME_DIR/omihomo-drive
+session=$XDG_RUNTIME_DIR/omixoro-drive
 config=$session/config
 # Outside the session, so they outlive its cleanup.
 lock=$session.lock
@@ -98,9 +98,9 @@ start() {
   : >"$log"
   stage "$session" "$here/drive.qml"
   [[ -n $core ]] || { rm "$session/installed"; mkfifo "$session/install"; }
-  go build -o "$session/omihomo" ./cmd/omihomo 9>&-
+  go build -o "$session/omixoro" ./cmd/omixoro 9>&-
   setsid timeout 1h "$0" _supervise "${panel_env[@]}" "${platform[@]}" \
-    OMIHOMO_DRIVE_CLI="$session/omihomo" </dev/null >>"$log" 2>&1 &
+    OMIXORO_DRIVE_CLI="$session/omixoro" </dev/null >>"$log" 2>&1 &
   exec 9>&-
   wait_for DRIVE_READY
   printf 'ready\n'

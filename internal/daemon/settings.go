@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/state"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/state"
 )
 
 var (
@@ -178,7 +178,7 @@ func (d *server) runConfig(s state.Settings, p core.Profile) core.Config {
 	return core.Config{
 		Core: d.preferredCore(s.Core),
 		Mode: s.Mode, TUN: s.TUN, TUNRedirect: s.TUNRedirect, Tailscale: s.Tailscale,
-		TailnetProxy: s.TailnetProxy, OmihomoRulesDisabled: s.OmihomoRulesDisabled,
+		TailnetProxy: s.TailnetProxy, OmixoroRulesDisabled: s.OmixoroRulesDisabled,
 		PrimaryGroup: s.PrimaryGroup, ActiveExit: activeExit,
 		DNSDestination: resolve(p, s.DNSDestination), TUNBypass: bypass(s), Profile: p,
 	}

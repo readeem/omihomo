@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 var ErrDirectRequired = errors.New("direct download needs approval")

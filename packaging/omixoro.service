@@ -4,15 +4,15 @@
 # The binary is built with -tags no_easytier, which MemoryDenyWriteExecute=
 # requires.
 [Unit]
-Description=Omihomo proxy daemon
-Documentation=https://github.com/readeem/omihomo
+Description=Omixoro proxy daemon
+Documentation=https://github.com/readeem/omixoro
 # The proxy comes back before the network does, on what was last accepted;
 # refreshes wait for the network on their own. resolvectl wants resolved.
 After=network.target systemd-resolved.service
 
 [Service]
 Type=notify
-ExecStart=/usr/bin/omihomo daemon
+ExecStart=/usr/bin/omixoro daemon
 Restart=on-failure
 # No User=: euid 0 is what systemd-resolved authorizes.
 
@@ -27,7 +27,7 @@ CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
 NoNewPrivileges=yes
 
 # Root-owned private state; root needs no DAC capabilities here.
-StateDirectory=omihomo
+StateDirectory=omixoro
 StateDirectoryMode=0700
 UMask=0077
 

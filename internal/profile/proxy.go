@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/readeem/omihomo/internal/core"
+	"github.com/readeem/omixoro/internal/core"
 )
 
 // Each modelled proxy type is a struct whose yaml tags are mihomo's own names
@@ -449,7 +449,7 @@ func ProxyTypes() map[string]reflect.Type {
 	return maps.Clone(proxyTypes)
 }
 
-// Proxy keeps what omihomo models of one proxy as a subscription writes it,
+// Proxy keeps what omixoro models of one proxy as a subscription writes it,
 // or returns an error saying why the proxy is dropped.
 func Proxy(m map[string]any) (core.Proxy, error) {
 	name, err := optString(m["name"])

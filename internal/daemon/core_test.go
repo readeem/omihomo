@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/core/fakecore"
-	"github.com/readeem/omihomo/internal/daemon"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/state"
+	"github.com/readeem/omixoro/internal/core/fakecore"
+	"github.com/readeem/omixoro/internal/daemon"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/state"
 )
 
 func TestSavingTheDefaultCoreDoesNotReapplyIt(t *testing.T) {

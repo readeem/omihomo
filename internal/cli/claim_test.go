@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/owner"
+	"github.com/readeem/omixoro/internal/owner"
 )
 
 type fakeMachine struct {
@@ -25,8 +25,8 @@ func newFakeMachine(t *testing.T, env map[string]string) *fakeMachine {
 	m.claimer = claimer{
 		euid:      0,
 		getenv:    func(k string) string { return m.env[k] },
-		ownerFile: filepath.Join(dir, "var/lib/omihomo/owner"),
-		dropIn:    filepath.Join(dir, "etc/systemd/system/omihomo.socket.d/owner.conf"),
+		ownerFile: filepath.Join(dir, "var/lib/omixoro/owner"),
+		dropIn:    filepath.Join(dir, "etc/systemd/system/omixoro.socket.d/owner.conf"),
 		systemctl: func(_ context.Context, args ...string) error {
 			m.calls = append(m.calls, args)
 			return m.fail
@@ -55,8 +55,8 @@ func TestClaimRecordsTheSudoAccount(t *testing.T) {
 	}
 	want := [][]string{
 		{"daemon-reload"},
-		{"stop", "omihomo.service", "omihomo.socket"},
-		{"start", "omihomo.socket", "omihomo.service"},
+		{"stop", "omixoro.service", "omixoro.socket"},
+		{"start", "omixoro.socket", "omixoro.service"},
 	}
 	if !reflect.DeepEqual(m.calls, want) {
 		t.Fatalf("systemctl calls = %v", m.calls)
@@ -72,7 +72,7 @@ func TestClaimAgainReconcilesSystemd(t *testing.T) {
 	if err := m.claim(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if want := [][]string{{"daemon-reload"}, {"stop", "omihomo.service", "omihomo.socket"}, {"start", "omihomo.socket", "omihomo.service"}}; !reflect.DeepEqual(m.calls, want) {
+	if want := [][]string{{"daemon-reload"}, {"stop", "omixoro.service", "omixoro.socket"}, {"start", "omixoro.socket", "omixoro.service"}}; !reflect.DeepEqual(m.calls, want) {
 		t.Fatalf("systemctl calls = %v", m.calls)
 	}
 }

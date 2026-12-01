@@ -5,7 +5,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "omihomo/widget" as Omihomo
+import "omixoro/widget" as Omixoro
 
 // Holds the real panel open against the fake daemon for tools/screenshots/drive.sh,
 // which reaches it through `qs ipc call drive ...`. Keys and clicks go through
@@ -43,8 +43,8 @@ ShellRoot {
   // shell: anything else, uninstall's sudo included, is only logged.
   PluginBarApi {
     id: bar
-    pluginId: "dev.readeem.omihomo"
-    moduleName: "dev.readeem.omihomo"
+    pluginId: "dev.readeem.omixoro"
+    moduleName: "dev.readeem.omixoro"
     foreground: Commons.Color.foreground
     barForeground: Commons.Color.foreground
     urgent: Commons.Color.urgent
@@ -54,7 +54,7 @@ ShellRoot {
       for (let i = 0; i < actions.length; i++) {
         if (command !== "omarchy-launch-floating-terminal-with-presentation "
           + Util.shellQuote(Util.shellQuote(panel.installerPath) + " " + actions[i])) continue
-        console.log("DRIVE_TERMINAL ran omihomo-install.sh " + actions[i])
+        console.log("DRIVE_TERMINAL ran omixoro-install.sh " + actions[i])
         Quickshell.execDetached([panel.installerPath, actions[i]])
         return
       }
@@ -143,7 +143,7 @@ ShellRoot {
   }
 
   FloatingWindow {
-    title: "Omihomo panel"
+    title: "Omixoro panel"
     implicitWidth: 422
     implicitHeight: 722
     // A fixed size makes Hyprland float the window under --visible.
@@ -157,7 +157,7 @@ ShellRoot {
       width: parent.width
       height: panel.height + 2
 
-      Omihomo.Panel {
+      Omixoro.Panel {
         id: panel
         x: 1
         y: 1
@@ -166,7 +166,7 @@ ShellRoot {
         bar: bar
         onOpenedChanged: if (!opened) Qt.callLater(open)
         Component.onCompleted: {
-          service.cliPath = Quickshell.env("OMIHOMO_DRIVE_CLI")
+          service.cliPath = Quickshell.env("OMIXORO_DRIVE_CLI")
           drive.card = Array.prototype.find.call(children, function(child) { return child.contentHeight !== undefined })
         }
       }

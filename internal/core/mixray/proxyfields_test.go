@@ -11,7 +11,7 @@ import (
 	"github.com/readeem/mixray/adapter"
 	"github.com/readeem/mixray/adapter/outbound"
 
-	subscription "github.com/readeem/omihomo/internal/profile"
+	subscription "github.com/readeem/omixoro/internal/profile"
 )
 
 // mihomoOptions are the option structs mihomo decodes each modelled proxy

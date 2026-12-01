@@ -27,12 +27,12 @@ import (
 	"github.com/readeem/mixray/tunnel"
 	"github.com/readeem/mixray/tunnel/statistic"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/fetch"
-	"github.com/readeem/omihomo/internal/httpcause"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/testdns"
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/fetch"
+	"github.com/readeem/omixoro/internal/httpcause"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/testdns"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 // mihomo is process-global, so every test shares one core and leaves it
@@ -40,10 +40,10 @@ import (
 var shared *Core
 
 func TestMain(m *testing.M) {
-	home := os.Getenv("OMIHOMO_TEST_CORE_HOME")
+	home := os.Getenv("OMIXORO_TEST_CORE_HOME")
 	var err error
 	if home == "" {
-		home, err = os.MkdirTemp("", "omihomo-core-")
+		home, err = os.MkdirTemp("", "omixoro-core-")
 	}
 	if err != nil {
 		panic(err)
@@ -536,7 +536,7 @@ func TestProbesResolveHostnameWhenProxiedDNSStalls(t *testing.T) {
 	cfg.DNSDestination = "Local"
 	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Hostname", Type: "http", Options: map[string]any{"server": "proxy.example", "port": port}})
 	cfg.Profile.Groups[0].Members = []string{"Hostname"}
-	cfg.OmihomoRulesDisabled = true
+	cfg.OmixoroRulesDisabled = true
 	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Routed", Type: "http", Options: map[string]any{"server": "routed.example", "port": port}})
 	cfg.Profile.Rules = []core.Rule{{Type: "MATCH", Target: "Routed"}}
 	c := running(t, cfg)
@@ -752,25 +752,42 @@ func TestStopCancelsAnInFlightDelayBatch(t *testing.T) {
 }
 
 func TestPreparedProbeDialsItsSelectedRoundRobinMember(t *testing.T) {
-	previous := defaultNameservers
-	defaultNameservers = []string{serveDoH(t, func(context.Context, dns.Question) net.IP { return net.IPv4(127, 0, 0, 1) })}
-	t.Cleanup(func() { defaultNameservers = previous })
 	cfg := testConfig()
-	cfg.DNSDestination = "Local"
+	const probeAddress = "192.0.2.1:443"
+	const healthAddress = "127.0.0.1:80"
 	for i, status := range []int{http.StatusProxyAuthRequired, http.StatusBadGateway} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Host != healthAddress {
+				w.WriteHeader(status)
+				return
+			}
+			conn, tunnel, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer conn.Close()
+			conn.SetDeadline(time.Now().Add(5 * time.Second))
+			tunnel.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n")
+			tunnel.Flush()
+			if _, err := http.ReadRequest(tunnel.Reader); err != nil {
+				return
+			}
+			tunnel.WriteString("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+			tunnel.Flush()
+		}))
 		t.Cleanup(srv.Close)
 		cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: fmt.Sprintf("Node %d", i), Type: "http", Options: map[string]any{
-			"server": fmt.Sprintf("proxy-%d.example", i), "port": srv.Listener.Addr().(*net.TCPAddr).Port,
+			"server": "127.0.0.1", "port": srv.Listener.Addr().(*net.TCPAddr).Port,
 		}})
 	}
-	cfg.Profile.Groups = append(cfg.Profile.Groups, core.Group{Name: "Rotate", Type: "load-balance", Members: []string{"Node 0", "Node 1"}, Options: map[string]any{"strategy": "round-robin"}})
+	cfg.Profile.Groups = append(cfg.Profile.Groups, core.Group{Name: "Rotate", Type: "load-balance", Members: []string{"Node 0", "Node 1"}, Options: map[string]any{"strategy": "round-robin", "url": "http://" + healthAddress + "/"}})
 	c := running(t, cfg)
-	first, err := c.PrepareProbe(t.Context(), "Rotate", "192.0.2.1:443")
+	first, err := c.PrepareProbe(t.Context(), "Rotate", probeAddress)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := c.PrepareProbe(t.Context(), "Rotate", "192.0.2.1:443")
+	second, err := c.PrepareProbe(t.Context(), "Rotate", probeAddress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1203,7 +1220,7 @@ func TestADrainSparesTheNextStart(t *testing.T) {
 
 func TestImportedSelectionsSurviveOfflineStart(t *testing.T) {
 	p := profile()
-	if os.Getenv("OMIHOMO_TEST_CORE_HOME") != "" {
+	if os.Getenv("OMIXORO_TEST_CORE_HOME") != "" {
 		c := running(t, core.Config{Mode: "rule", Profile: p})
 		groups, err := c.Groups(t.Context(), core.Config{})
 		if err != nil {
@@ -1229,7 +1246,7 @@ func TestImportedSelectionsSurviveOfflineStart(t *testing.T) {
 		t.Fatalf("cache permissions = %o", info.Mode().Perm())
 	}
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestImportedSelectionsSurviveOfflineStart$")
-	cmd.Env = append(os.Environ(), "OMIHOMO_TEST_CORE_HOME="+home)
+	cmd.Env = append(os.Environ(), "OMIXORO_TEST_CORE_HOME="+home)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("offline startup: %v\n%s", err, out)
 	}

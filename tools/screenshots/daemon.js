@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stands in for the omihomo daemon while the panel is captured or driven: it
+// Stands in for the omixoro daemon while the panel is captured or driven: it
 // speaks the socket protocol (internal/protocol), starts from data/, and keeps
 // the panel's changes in memory. Nothing leaves the machine, and the live core
 // and its state are never touched.

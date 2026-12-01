@@ -1,4 +1,4 @@
-// Package protocol is the contract between the omihomo daemon and its
+// Package protocol is the contract between the omixoro daemon and its
 // clients: the widget and the CLI. It is JSON lines over a unix socket.
 //
 // The daemon speaks first. An accepted client receives one Hello; a refused
@@ -175,10 +175,10 @@ const (
 )
 
 // Rule sources, in runtime order: the owner's rules come first, then the
-// ones omihomo adds for its integrations, then the subscription's.
+// ones omixoro adds for its integrations, then the subscription's.
 const (
 	SourceUser         = "user"
-	SourceOmihomo      = "omihomo"
+	SourceOmixoro      = "omihomo" // Protocol 12 wire value.
 	SourceSubscription = "subscription"
 )
 
@@ -223,7 +223,7 @@ type Settings struct {
 	// Empty preserves a preference saved before the owner file held it.
 	Core                      CoreName        `json:"core,omitempty"`
 	CategoryTargets           CategoryTargets `json:"category_targets,omitzero"`
-	OmihomoRulesDisabled      bool            `json:"omihomo_rules_disabled,omitempty"`
+	OmixoroRulesDisabled      bool            `json:"omihomo_rules_disabled,omitempty"`
 	SubscriptionRulesDisabled bool            `json:"subscription_rules_disabled,omitempty"`
 	SubscriptionUpdates       bool            `json:"subscription_updates"`
 	Mode                      Mode            `json:"mode"`
@@ -349,7 +349,7 @@ type Rule struct {
 type RuleList struct {
 	Rules                []Rule      `json:"rules"`
 	Entries              []RuleEntry `json:"entries"`
-	OmihomoDisabled      bool        `json:"omihomo_disabled,omitempty"`
+	OmixoroDisabled      bool        `json:"omihomo_disabled,omitempty"`
 	SubscriptionDisabled bool        `json:"subscription_disabled,omitempty"`
 	RuleSets             []string    `json:"rule_sets,omitempty"`
 	SubRules             []string    `json:"sub_rules,omitempty"`

@@ -1,11 +1,11 @@
-# Omihomo
+# Omixoro
 
-Omihomo manages proxy subscriptions and traffic from the Omarchy bar.
+Omixoro manages proxy subscriptions and traffic from the Omarchy bar.
 
 ## Language
 
 **Daemon**:
-The persistent authority for an Omihomo installation, its settings, subscriptions and running proxy.
+The persistent authority for an Omixoro installation, its settings, subscriptions and running proxy.
 _Avoid_: Backend, core service
 
 **Core**:
@@ -33,7 +33,7 @@ A subscription's policy for choosing among configs or other groups.
 _Avoid_: Selector, proxy group
 
 **Primary group**:
-The group whose selection the panel presents as the current config, and which Omihomo's own routing policies use.
+The group whose selection the panel presents as the current config, and which Omixoro's own routing policies use.
 _Avoid_: Main group, default group
 
 **Config**:

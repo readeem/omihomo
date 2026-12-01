@@ -21,7 +21,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-work=$(mktemp -d /tmp/omihomo-shots.XXXXXX)
+work=$(mktemp -d /tmp/omixoro-shots.XXXXXX)
 mkdir "$work/out"
 
 stage "$work" "$here/capture.qml"
@@ -29,7 +29,7 @@ start_daemon "$work"
 
 log=$work/capture.log
 "${panel_env[@]}" QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 \
-  OMIHOMO_SHOTS_OUT="$work/out" OMIHOMO_SHOTS_WALLPAPER="file://$wallpaper" \
+  OMIXORO_SHOTS_OUT="$work/out" OMIXORO_SHOTS_WALLPAPER="file://$wallpaper" \
   timeout -k 5s 60s qs --no-color -p "$config" >"$log" 2>&1 &
 child=$!
 wait "$child" || true

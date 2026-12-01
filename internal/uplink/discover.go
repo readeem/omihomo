@@ -62,7 +62,7 @@ func discover(ctx context.Context) ([]Link, error) {
 			continue
 		}
 		attrs := link.Attrs()
-		if attrs.Flags&net.FlagUp == 0 || attrs.Flags&net.FlagLoopback != 0 || attrs.Name == "omihomo" || attrs.Name == "tailscale0" {
+		if attrs.Flags&net.FlagUp == 0 || attrs.Flags&net.FlagLoopback != 0 || attrs.Name == "omixoro" || attrs.Name == "tailscale0" {
 			continue
 		}
 		addresses, err := netlink.AddrList(link, netlink.FAMILY_ALL)

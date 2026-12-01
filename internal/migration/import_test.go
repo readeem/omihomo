@@ -17,8 +17,8 @@ import (
 
 	"github.com/metacubex/bbolt"
 
-	"github.com/readeem/omihomo/internal/core/mixray"
-	"github.com/readeem/omihomo/internal/state"
+	"github.com/readeem/omixoro/internal/core/mixray"
+	"github.com/readeem/omixoro/internal/state"
 )
 
 const cached = `proxies:

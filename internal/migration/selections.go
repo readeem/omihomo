@@ -86,7 +86,7 @@ func ExportLegacySelections(in io.Reader, out io.Writer) (err error) {
 	if len(body) == 0 || len(body) > MaxSelectionCache {
 		return errors.New("old selection cache exceeds import limits or is empty")
 	}
-	dir, err := os.MkdirTemp("", "omihomo-selection-export-*")
+	dir, err := os.MkdirTemp("", "omixoro-selection-export-*")
 	if err != nil {
 		return err
 	}

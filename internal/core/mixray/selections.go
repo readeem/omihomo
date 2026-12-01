@@ -8,7 +8,7 @@ import (
 
 	"github.com/metacubex/bbolt"
 
-	"github.com/readeem/omihomo/internal/core"
+	"github.com/readeem/omixoro/internal/core"
 )
 
 // ImportSelections seeds an unused core home without starting the engine. The

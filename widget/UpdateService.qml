@@ -4,7 +4,7 @@ import Quickshell.Io
 Item {
   id: root
 
-  property string commandPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omihomo-install.sh")).replace(/^file:\/\//, ""))
+  property string commandPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omixoro-install.sh")).replace(/^file:\/\//, ""))
   readonly property string installedVersion: _result.installed || ""
   readonly property string availableVersion: _result.available || ""
   readonly property string pluginVersion: _result.plugin || ""
@@ -85,7 +85,7 @@ Item {
     var plugin = versionParts(result.plugin)
     if (!available || available.length !== 4 || !installed || (installed.length !== 0 && installed.length !== 4)
         || !plugin || plugin.length !== 3 || typeof result.update_available !== "boolean"
-        || result.release_url !== "https://github.com/readeem/omihomo/releases/tag/v" + result.available.split("-")[0])
+        || result.release_url !== "https://github.com/readeem/omixoro/releases/tag/v" + result.available.split("-")[0])
       return finish("Invalid update check response")
     var stale = installed.length > 0 && (newer(available, installed) || newer(available.slice(0, 3), plugin))
     if (result.update_available !== stale) return finish("Invalid update check response")

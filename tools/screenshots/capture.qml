@@ -2,15 +2,15 @@ import QtQuick
 import Quickshell
 import qs.Commons
 import qs.Commons as Commons
-import "omihomo/widget" as Omihomo
+import "omixoro/widget" as Omixoro
 
 // Opens the real panel against the fake daemon, saves each view,
 // then composes the README preview from three of them over the wallpaper.
 ShellRoot {
   id: capture
 
-  readonly property string outDir: Quickshell.env("OMIHOMO_SHOTS_OUT")
-  readonly property string wallpaper: Quickshell.env("OMIHOMO_SHOTS_WALLPAPER")
+  readonly property string outDir: Quickshell.env("OMIXORO_SHOTS_OUT")
+  readonly property string wallpaper: Quickshell.env("OMIXORO_SHOTS_WALLPAPER")
   readonly property var shots: [
     { view: "configs", file: "configs.png" },
     { view: "subs", file: "subscriptions.png" },
@@ -129,7 +129,7 @@ ShellRoot {
         fillMode: Image.PreserveAspectCrop
       }
 
-      Omihomo.Panel {
+      Omixoro.Panel {
         id: panel
         x: 1
         y: 1

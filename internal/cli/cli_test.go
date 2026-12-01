@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/readeem/omihomo/internal/cli"
-	"github.com/readeem/omihomo/internal/core/fakecore"
-	"github.com/readeem/omihomo/internal/daemon"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/settings"
+	"github.com/readeem/omixoro/internal/cli"
+	"github.com/readeem/omixoro/internal/core/fakecore"
+	"github.com/readeem/omixoro/internal/daemon"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/settings"
 )
 
 // TestMain keeps every test away from the account's own settings files.
@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "--internal-export-selections" {
 		os.Exit(cli.Run(context.Background(), os.Args[1:], cli.Env{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}))
 	}
-	dir, err := os.MkdirTemp("", "omihomo-cli-config-")
+	dir, err := os.MkdirTemp("", "omixoro-cli-config-")
 	if err != nil {
 		panic(err)
 	}
@@ -43,7 +43,7 @@ func TestMain(m *testing.M) {
 // serve runs a fake-core daemon owned by ownerUID and points the CLI at it.
 func serve(t *testing.T, ownerUID int, opts ...daemon.ConfigOpt) {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "omihomo-cli-")
+	dir, err := os.MkdirTemp("", "omixoro-cli-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func serve(t *testing.T, ownerUID int, opts ...daemon.ConfigOpt) {
 	}
 	go func() { d.Run(ctx, l); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	t.Setenv("OMIHOMO_SOCKET", socket)
+	t.Setenv("OMIXORO_SOCKET", socket)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 }
 
@@ -272,7 +272,7 @@ func TestSubscriptionAndSettingsCommands(t *testing.T) {
 // edits to the files run on apply.
 func TestSettingsFilesHoldTheChanges(t *testing.T) {
 	serve(t, os.Getuid())
-	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "omihomo")
+	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "omixoro")
 	file := func(name string) string {
 		t.Helper()
 		b, _ := os.ReadFile(filepath.Join(dir, name))
@@ -358,7 +358,7 @@ func TestCorePreferenceLivesInSettings(t *testing.T) {
 }
 
 func TestUsageErrorsNeverReachTheDaemon(t *testing.T) {
-	t.Setenv("OMIHOMO_SOCKET", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("OMIXORO_SOCKET", filepath.Join(t.TempDir(), "none"))
 	for _, args := range [][]string{
 		{"set", "tun", "maybe"},
 		{"set", "colour", "blue"},
@@ -377,7 +377,7 @@ func TestUsageErrorsNeverReachTheDaemon(t *testing.T) {
 }
 
 func TestHelpSucceeds(t *testing.T) {
-	t.Setenv("OMIHOMO_SOCKET", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("OMIXORO_SOCKET", filepath.Join(t.TempDir(), "none"))
 	for _, args := range [][]string{
 		{"--help"},
 		{"-h"},
@@ -398,7 +398,7 @@ func TestHelpSucceeds(t *testing.T) {
 }
 
 func TestArgumentsAreChecked(t *testing.T) {
-	t.Setenv("OMIHOMO_SOCKET", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("OMIXORO_SOCKET", filepath.Join(t.TempDir(), "none"))
 	for _, args := range [][]string{
 		{},
 		{"version", "unexpected"},
@@ -437,7 +437,7 @@ func TestVersion(t *testing.T) {
 }
 
 func TestNoDaemon(t *testing.T) {
-	t.Setenv("OMIHOMO_SOCKET", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("OMIXORO_SOCKET", filepath.Join(t.TempDir(), "none"))
 	if code, _, errOut := run(t, "", "status"); code != cli.ExitUnreachable || !strings.Contains(errOut, "not running") {
 		t.Fatalf("status without a daemon: %d %q", code, errOut)
 	}
@@ -466,7 +466,7 @@ func TestProtocolMismatch(t *testing.T) {
 		fmt.Fprintf(conn, `{"type":"hello","protocol":%d,"version":"future"}`+"\n", protocol.Version+1)
 		io.Copy(io.Discard, conn)
 	}()
-	t.Setenv("OMIHOMO_SOCKET", socket)
+	t.Setenv("OMIXORO_SOCKET", socket)
 	if code, _, errOut := run(t, "", "status"); code != cli.ExitVersion || !strings.Contains(errOut, "update the core") {
 		t.Fatalf("status against a newer daemon: %d %q", code, errOut)
 	}
@@ -623,11 +623,11 @@ func TestNamedCategoriesAndRuleToggles(t *testing.T) {
 		t.Fatalf("move out of category: %+v", listed)
 	}
 	command("rule", "category", "disable", "subscription")
-	listed = command("rule", "category", "disable", "omihomo")
-	if !listed.SubscriptionDisabled || !listed.OmihomoDisabled {
+	listed = command("rule", "category", "disable", "omixoro")
+	if !listed.SubscriptionDisabled || !listed.OmixoroDisabled {
 		t.Fatalf("fixed category toggle: %+v", listed)
 	}
-	for _, id := range []string{"subscription", "omihomo"} {
+	for _, id := range []string{"subscription", "omixoro"} {
 		for _, args := range [][]string{{"rule", "category", "target", id, "REJECT"}, {"rule", "category", "rename", id, "Changed"}, {"rule", "category", "remove", id}} {
 			if code, _, _ := run(t, "", args...); code != cli.ExitNotFound {
 				t.Fatalf("read-only category accepted %v: %d", args, code)

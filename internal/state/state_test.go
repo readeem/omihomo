@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func TestFreshStateHasDefaults(t *testing.T) {

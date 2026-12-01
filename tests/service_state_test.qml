@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell
-import "../widget" as Omihomo
+import "../widget" as Omixoro
 
 // The connection, optimistic writes, and failures, against fake daemons.
 // Quickshell links its QML modules into the `qs` executable, so each suite runs
@@ -13,23 +13,23 @@ ShellRoot {
 
   StateTest { id: t; name: "SERVICE" }
 
-  Omihomo.Service { id: absent; socketPath: t.socket("none") }
-  Omihomo.Service { id: refused; socketPath: t.socket("refuse") }
-  Omihomo.Service {
+  Omixoro.Service { id: absent; socketPath: t.socket("none") }
+  Omixoro.Service { id: refused; socketPath: t.socket("refuse") }
+  Omixoro.Service {
     id: capacity
     socketPath: t.socket("busy")
     property var refusal: null
     onLastErrorCodeChanged: if (lastErrorCode === "busy")
       refusal = { link: link, code: lastErrorCode, message: lastError }
   }
-  Omihomo.Service { id: outdated; socketPath: t.socket("old") }
-  Omihomo.Service { id: newer; socketPath: t.socket("new") }
-  Omihomo.Service {
+  Omixoro.Service { id: outdated; socketPath: t.socket("old") }
+  Omixoro.Service { id: newer; socketPath: t.socket("new") }
+  Omixoro.Service {
     id: svc
     socketPath: t.socket("ok")
     onRuleAdded: testRoot.savedRules++
   }
-  Omihomo.Service {
+  Omixoro.Service {
     id: failing
     socketPath: t.socket("fail")
     onRuleAdded: testRoot.failedRules++
@@ -103,7 +103,7 @@ ShellRoot {
       }, then: function() {
         t.check(svc.rules.length, 1, "opening the panel loads the saved rule")
         t.check(svc.rules[0].index, 1, "the owner's rule carries its index")
-        t.check(svc.injectedRules.length, 1, "Omihomo's rules are read-only")
+        t.check(svc.injectedRules.length, 1, "Omixoro's rules are read-only")
         t.check(svc.currentConfig, "Pass", "groups arrive with the panel")
         t.check(svc.subscriptions[0].active, true, "subscriptions arrive with the panel")
         svc.setDNSDestination("Proxy")

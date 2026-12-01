@@ -39,10 +39,10 @@ import (
 	"github.com/readeem/mixray/tunnel"
 	"github.com/readeem/mixray/tunnel/statistic"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/core/connlog"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/core/connlog"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 // Mihomo compiles domain and process regexes through regexp2. Set this once,
@@ -60,7 +60,6 @@ const (
 	delayParallel = 16
 )
 
-// Core is core.Core over the mihomo engine hosted in this process.
 type Core struct {
 	downloadDNS resolver.Resolver
 	probeDNS    bootstrapResolver

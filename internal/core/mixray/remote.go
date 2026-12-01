@@ -21,7 +21,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"github.com/readeem/omihomo/internal/core"
+	"github.com/readeem/omixoro/internal/core"
 )
 
 // ParseLinks silences mihomo's log while it converts: the converter logs a

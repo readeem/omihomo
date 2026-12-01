@@ -13,13 +13,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/fetch"
-	"github.com/readeem/omihomo/internal/owner"
-	"github.com/readeem/omihomo/internal/peercred"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/state"
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/fetch"
+	"github.com/readeem/omixoro/internal/owner"
+	"github.com/readeem/omixoro/internal/peercred"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/state"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 // Daemon serves the protocol on its listeners until ctx is done, then
@@ -344,7 +344,7 @@ func (d *server) admit(ctx context.Context, conn net.Conn) {
 	}
 	if uid != ownerUID {
 		d.log.Warn("refused a client that is not the owner", "uid", uid)
-		refuse(protocol.CodeForbidden, "this account does not own omihomo")
+		refuse(protocol.CodeForbidden, "this account does not own omixoro")
 		return
 	}
 

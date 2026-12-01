@@ -19,8 +19,8 @@ import (
 	"github.com/readeem/mixray/constant"
 	"github.com/readeem/mixray/tunnel"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func TestXrayPreferredKeepsAnAutomaticGroupConnectionAcrossRuleEdits(t *testing.T) {
@@ -75,7 +75,7 @@ func TestXrayPreferredKeepsAnAutomaticGroupConnectionAcrossRuleEdits(t *testing.
 			{Type: "MATCH", Target: "Automatic", Source: protocol.SourceSubscription},
 		},
 	}}
-	if os.Getenv("OMIHOMO_TEST_ACCELERATED_TUN") == "1" {
+	if os.Getenv("OMIXORO_TEST_ACCELERATED_TUN") == "1" {
 		// A network namespace still exposes the host's pathname D-Bus socket.
 		t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "system_bus_socket"))
 		cfg.TUN, cfg.TUNRedirect = true, true

@@ -10,14 +10,14 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
-	"github.com/readeem/omihomo/internal/core/mixray"
-	"github.com/readeem/omihomo/internal/migration"
+	"github.com/readeem/omixoro/internal/core/mixray"
+	"github.com/readeem/omixoro/internal/migration"
 )
 
 func (a *app) preflightCommand() *ffcli.Command {
 	flags := a.flags("preflight")
 	data := flags.String("legacy-data", "", "old data directory (defaults to $XDG_DATA_HOME/omihomo)")
-	cmd := &ffcli.Command{Name: "preflight", ShortUsage: "omihomo preflight [--legacy-data DIR]",
+	cmd := &ffcli.Command{Name: "preflight", ShortUsage: "omixoro preflight [--legacy-data DIR]",
 		ShortHelp: "validate a legacy import without changing the installation", FlagSet: flags}
 	cmd.Exec = func(ctx context.Context, args []string) error {
 		if len(args) != 0 {
@@ -35,7 +35,7 @@ func (a *app) preflightCommand() *ffcli.Command {
 			}
 			source = filepath.Join(base, "omihomo")
 		}
-		dir, err := os.MkdirTemp("/tmp", "omihomo-preflight-*")
+		dir, err := os.MkdirTemp("/tmp", "omixoro-preflight-*")
 		if err != nil {
 			return err
 		}

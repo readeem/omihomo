@@ -16,10 +16,11 @@ done
 stage() {
   local work=$1 home=$1/home
   config=$work/config
-  mkdir -p "$config/omihomo/bin" "$work/fakebin" \
+  mkdir -p "$config/omixoro/bin" "$config/omixoro/assets" "$work/fakebin" \
     "$home/.local/state/omarchy/current/theme" "$home/.config/fontconfig"
-  cp -r "$root/widget" "$config/omihomo/"
-  cp "$here/omihomo-install.sh" "$config/omihomo/bin/"
+  cp -r "$root/widget" "$config/omixoro/"
+  cp "$root/assets/logo.svg" "$config/omixoro/assets/"
+  cp "$here/omixoro-install.sh" "$config/omixoro/bin/"
   cp "$2" "$config/shell.qml"
   cp -r "$shell/Commons" "$shell/Ui" "$config/"
   cp "$here/KeyboardPanel.qml" "$config/Ui/"
@@ -27,15 +28,15 @@ stage() {
   cp "$here/stub.sh" "$work/fakebin/xdg-open"
   cp "$here"/theme/{colors.toml,shell.toml} "$home/.local/state/omarchy/current/theme/"
   cp "$here/theme/fonts.conf" "$home/.config/fontconfig/"
-  cp -r "$here/data/settings" "$home/.config/omihomo"
+  cp -r "$here/data/settings" "$home/.config/omixoro"
   printf '1.0.0-1\n' >"$work/installed"
   panel_env=(env -i PATH="$work/fakebin:/usr/bin" HOME="$home" TZ=UTC LANG=C.UTF-8
     XDG_RUNTIME_DIR="$work" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache"
     QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_QUICK_CONTROLS_STYLE=Fusion
-    OMIHOMO_SOCKET="$work/omihomo.sock")
+    OMIXORO_SOCKET="$work/omixoro.sock")
 }
 
-# start_daemon WORK [--after FIFO] runs the fake daemon on WORK/omihomo.sock,
+# start_daemon WORK [--after FIFO] runs the fake daemon on WORK/omixoro.sock,
 # with the core up for 3h20m, and returns once it listens; with --after, at
 # once, since it listens only once installed (see daemon.js). It runs behind
 # the `launch` command prefix when one is set.
@@ -43,11 +44,11 @@ launch=()
 start_daemon() {
   local work=$1
   shift
-  "${launch[@]}" node "$here/daemon.js" "$work/omihomo.sock" "$here/data" "$(($(date +%s) - 12030))" "$@" \
+  "${launch[@]}" node "$here/daemon.js" "$work/omixoro.sock" "$here/data" "$(($(date +%s) - 12030))" "$@" \
     >"$work/daemon.log" 2>&1 &
   daemon=$!
   [[ $# -eq 0 ]] || return 0
-  for _ in $(seq 100); do [[ -S $work/omihomo.sock ]] && return; sleep 0.05; done
+  for _ in $(seq 100); do [[ -S $work/omixoro.sock ]] && return; sleep 0.05; done
   printf 'the fake daemon did not start:\n' >&2
   cat "$work/daemon.log" >&2
   exit 1

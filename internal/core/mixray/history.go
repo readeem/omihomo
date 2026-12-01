@@ -8,8 +8,8 @@ import (
 
 	"github.com/readeem/mixray/tunnel/statistic"
 
-	"github.com/readeem/omihomo/internal/core/connlog"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core/connlog"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func (c *Core) observeConnection() func(*statistic.TrackerInfo) func() {

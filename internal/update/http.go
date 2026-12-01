@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/readeem/omihomo/internal/httpcause"
+	"github.com/readeem/omixoro/internal/httpcause"
 )
 
 func HTTPClient() *http.Client {
@@ -67,7 +67,7 @@ func (u *Updater) transfer(ctx context.Context, address string, dest io.Writer, 
 	if err != nil || !allowedURL(req.URL) {
 		return errors.New("invalid release download address")
 	}
-	req.Header.Set("User-Agent", "omihomo-update")
+	req.Header.Set("User-Agent", "omixoro-update")
 	resp, err := u.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("release download failed: %w", httpcause.WithoutURL(err))

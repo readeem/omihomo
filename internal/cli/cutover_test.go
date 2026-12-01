@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/core/mixray"
-	"github.com/readeem/omihomo/internal/owner"
-	"github.com/readeem/omihomo/internal/settings"
+	"github.com/readeem/omixoro/internal/core/mixray"
+	"github.com/readeem/omixoro/internal/owner"
+	"github.com/readeem/omixoro/internal/settings"
 )
 
 // oldData writes an old install's data directory with one subscription and
@@ -106,7 +106,7 @@ func cutoverFixture(t *testing.T) (*cutover, *[]string) {
 	cfg, _ := os.OpenRoot(config)
 	t.Cleanup(func() { root.Close(); h.Close(); cfg.Close() })
 	calls := []string{}
-	c := &cutover{root: root, home: h, config: cfg, data: filepath.Join(home, ".local/share/omihomo"), state: filepath.Join(machineRoot, "var/lib/omihomo"),
+	c := &cutover{root: root, home: h, config: cfg, data: filepath.Join(home, ".local/share/omihomo"), state: filepath.Join(machineRoot, "var/lib/omixoro"),
 		uid: os.Getuid(), gid: os.Getgid(),
 		userctl: func(_ context.Context, args ...string) (bool, error) {
 			calls = append(calls, "user "+strings.Join(args, " "))
@@ -261,7 +261,7 @@ func TestCutoverRemovesOldWrapperAndRefusesUnknownLauncher(t *testing.T) {
 				if err == nil {
 					t.Fatal("unknown launcher removed")
 				}
-				if slices.Contains(*calls, "system stop omihomo.service omihomo.socket") {
+				if slices.Contains(*calls, "system stop omixoro.service omixoro.socket") {
 					t.Fatal("old runtime changed before preflight failed")
 				}
 			}
@@ -276,8 +276,8 @@ func TestCutoverGivesTheOwnerTheImportedSettingsFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"omihomo/settings.json": "{\n  \"subscription_updates\": true,\n  \"mode\": \"global\",\n  \"tun\": true\n}\n",
-		"omihomo/rules.json": "[\n  {\n    \"type\": \"DOMAIN-SUFFIX\",\n    \"value\": \"example.com\",\n" +
+		"omixoro/settings.json": "{\n  \"subscription_updates\": true,\n  \"mode\": \"global\",\n  \"tun\": true\n}\n",
+		"omixoro/rules.json": "[\n  {\n    \"type\": \"DOMAIN-SUFFIX\",\n    \"value\": \"example.com\",\n" +
 			"    \"target\": \"DIRECT\"\n  }\n]\n",
 	}
 	for name, content := range want {
@@ -295,19 +295,19 @@ func TestCutoverGivesTheOwnerTheImportedSettingsFiles(t *testing.T) {
 func TestCutoverKeepsSettingsFilesTheOwnerHas(t *testing.T) {
 	c, calls := cutoverFixture(t)
 	oldData(t, c, "config: {mode: global}\n")
-	if err := c.config.Mkdir("omihomo", 0o700); err != nil {
+	if err := c.config.Mkdir("omixoro", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.config.WriteFile("omihomo/settings.json", []byte(`{"mode":"direct"}`), 0o600); err != nil {
+	if err := c.config.WriteFile("omixoro/settings.json", []byte(`{"mode":"direct"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := c.config.ReadFile("omihomo/settings.json"); string(b) != `{"mode":"direct"}` {
+	if b, _ := c.config.ReadFile("omixoro/settings.json"); string(b) != `{"mode":"direct"}` {
 		t.Errorf("settings.json = %q", b)
 	}
-	if _, err := c.config.Lstat("omihomo/rules.json"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := c.config.Lstat("omixoro/rules.json"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("rules.json was written beside the owner's settings: %v", err)
 	}
 	if !slices.Contains(*calls, "apply") {
@@ -323,7 +323,7 @@ func TestAFailedCutoverRemovesTheSettingsFilesItWrote(t *testing.T) {
 	if err := c.run(t.Context()); !errors.Is(err, fail) {
 		t.Fatalf("cutover: %v", err)
 	}
-	if _, err := c.config.Lstat("omihomo"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := c.config.Lstat("omixoro"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the settings directory outlived the rollback: %v", err)
 	}
 }
@@ -337,11 +337,11 @@ func TestCutoverPreservesLinkedSettingsDirectory(t *testing.T) {
 	if err := settings.Save(linked, want); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(linked, filepath.Join(c.config.Name(), "omihomo")); err != nil {
+	if err := os.Symlink(linked, filepath.Join(c.config.Name(), "omixoro")); err != nil {
 		t.Fatal(err)
 	}
 	c.apply = func(context.Context) error {
-		got, err := settings.Load(filepath.Join(c.config.Name(), "omihomo"))
+		got, err := settings.Load(filepath.Join(c.config.Name(), "omixoro"))
 		if err != nil {
 			return err
 		}
@@ -357,7 +357,7 @@ func TestCutoverPreservesLinkedSettingsDirectory(t *testing.T) {
 	if !slices.Contains(*calls, "apply") {
 		t.Fatalf("owner's settings not applied: %v", *calls)
 	}
-	if info, err := c.config.Lstat("omihomo"); err != nil || info.Mode()&os.ModeSymlink == 0 {
+	if info, err := c.config.Lstat("omixoro"); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("settings directory link replaced: %v", err)
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/owner"
+	"github.com/readeem/omixoro/internal/owner"
 )
 
 func TestStoreThenLoad(t *testing.T) {

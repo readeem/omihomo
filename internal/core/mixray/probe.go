@@ -17,10 +17,10 @@ import (
 	"github.com/readeem/mixray/tunnel"
 	"github.com/readeem/mixray/tunnel/statistic"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/httpcause"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/httpcause"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 func (c *Core) TestDelay(ctx context.Context, group string, proxies []string, except string) (protocol.DelayResult, error) {

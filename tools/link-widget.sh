@@ -4,7 +4,7 @@ umask 077
 
 root=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 plugins="$HOME/.config/omarchy/plugins"
-plugin="$plugins/dev.readeem.omihomo"
+plugin="$plugins/dev.readeem.omixoro"
 mkdir -p -- "$plugins"
 exec 9<"$plugins"
 flock -x 9
@@ -12,7 +12,7 @@ flock -x 9
 
 backup=''
 if [[ -e $plugin || -L $plugin ]]; then
-  backup=$(mktemp -d "$plugins/.omihomo-before-cutover.XXXXXX")
+  backup=$(mktemp -d "$plugins/.omixoro-before-cutover.XXXXXX")
   trap 'if [[ ! -e $plugin && ! -L $plugin && ( -e $backup/plugin || -L $backup/plugin ) ]]; then
     mv -T -- "$backup/plugin" "$plugin"
     rmdir -- "$backup"

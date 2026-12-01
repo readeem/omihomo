@@ -27,7 +27,7 @@ jobs:
       - run: mise run check
       - name: isolated package boundary
         env:
-          OMIHOMO_REQUIRE_PACKAGE_SANDBOX: '1'
+          OMIXORO_REQUIRE_PACKAGE_SANDBOX: '1'
         # Ubuntu's AppArmor denies unprivileged user namespaces to bwrap, and its
         # bwrap cannot create the mount point for the fake /usr/bin/pacman.
         run: |
@@ -76,7 +76,7 @@ jobs:
         run: |
           useradd --create-home tester
           chown -R tester: .
-          runuser -u tester -- env OMIHOMO_REQUIRE_QML=1 ./tests/run.sh
+          runuser -u tester -- env OMIXORO_REQUIRE_QML=1 ./tests/run.sh
       # Users run stable Omarchy while development machines may run edge.
       - name: stable and edge Omarchy
         run: runuser -u tester -- ./tests/omarchy_channels_test.sh

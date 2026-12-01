@@ -1,11 +1,11 @@
-// Command omihomo is the omihomo daemon and the owner's command line client.
+// Command omixoro is the omixoro daemon and the owner's command line client.
 package main
 
 import (
 	"context"
 	"os"
 
-	"github.com/readeem/omihomo/internal/cli"
+	"github.com/readeem/omixoro/internal/cli"
 )
 
 func main() {

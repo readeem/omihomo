@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/readeem/omihomo/internal/client"
+	"github.com/readeem/omixoro/internal/client"
 )
 
 func TestDialObservesCancellationDuringTheGreeting(t *testing.T) {

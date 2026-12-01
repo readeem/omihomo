@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/readeem/omihomo/internal/httpcause"
+	"github.com/readeem/omixoro/internal/httpcause"
 )
 
 const ProbeTimeout = 5 * time.Second

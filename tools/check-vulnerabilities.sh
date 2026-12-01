@@ -21,5 +21,5 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 version=$(jq -er .version manifest.json)
 tools/stage-release.sh "$work/stage" "$work/vendor" "$version"
-govulncheck -mode binary "$work/stage/omihomo"
-govulncheck -mode binary "$work/stage/omihomo-update"
+govulncheck -mode binary "$work/stage/omixoro"
+govulncheck -mode binary "$work/stage/omixoro-update"

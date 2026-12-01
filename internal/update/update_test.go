@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/update"
+	"github.com/readeem/omixoro/internal/update"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -87,7 +87,7 @@ func newFixture(t *testing.T, version string) *fixture {
 }
 
 func (f *fixture) publish(version string) {
-	f.manifest = fmt.Appendf(nil, "OMIHOMO-RELEASE-1\nversion=%s\npkgrel=1\narch=x86_64\npackage-size=%d\npackage-sha256=%x\ninstaller-size=1\ninstaller-sha256=%064d\n", version, len(f.packageData), sha256.Sum256(f.packageData), 0)
+	f.manifest = fmt.Appendf(nil, "OMIXORO-RELEASE-1\nversion=%s\npkgrel=1\narch=x86_64\npackage-size=%d\npackage-sha256=%x\ninstaller-size=1\ninstaller-sha256=%064d\n", version, len(f.packageData), sha256.Sum256(f.packageData), 0)
 	f.sign()
 }
 
@@ -99,9 +99,9 @@ func (f *fixture) client() *http.Client {
 		f.requests++
 		data := f.packageData
 		switch {
-		case strings.HasSuffix(req.URL.Path, "/omihomo-release.txt"):
+		case strings.HasSuffix(req.URL.Path, "/omixoro-release.txt"):
 			data = f.manifest
-		case strings.HasSuffix(req.URL.Path, "/omihomo-release.txt.sig"):
+		case strings.HasSuffix(req.URL.Path, "/omixoro-release.txt.sig"):
 			data = f.signature
 		case !strings.HasSuffix(req.URL.Path, ".pkg.tar.zst"):
 			return nil, errors.New("unexpected download")
@@ -293,29 +293,29 @@ func TestPackageManagerRequiresPrivilege(t *testing.T) {
 }
 
 func TestAuthenticatedPacmanBoundary(t *testing.T) {
-	if os.Geteuid() != 0 || os.Getenv("OMIHOMO_ISOLATED_PACKAGE_TEST") != "1" {
+	if os.Geteuid() != 0 || os.Getenv("OMIXORO_ISOLATED_PACKAGE_TEST") != "1" {
 		t.Skip("run tests/package_boundary_test.sh for an isolated root namespace")
 	}
 	for _, tc := range []struct {
 		name, metadata      string
 		fail, reachesPacman bool
 	}{
-		{"valid", "Name : omihomo\nVersion : 1.0.0-1\nArchitecture : x86_64\n", false, true},
+		{"valid", "Name : omixoro\nVersion : 1.0.0-1\nArchitecture : x86_64\n", false, true},
 		{"wrong name", "Name : unrelated\nVersion : 1.0.0-1\nArchitecture : x86_64\n", false, false},
-		{"wrong version", "Name : omihomo\nVersion : 0.9.0-1\nArchitecture : x86_64\n", false, false},
-		{"wrong architecture", "Name : omihomo\nVersion : 1.0.0-1\nArchitecture : aarch64\n", false, false},
-		{"duplicate identity", "Name : omihomo\nName : unrelated\nVersion : 1.0.0-1\nArchitecture : x86_64\n", false, false},
-		{"failed transaction", "Name : omihomo\nVersion : 1.0.0-1\nArchitecture : x86_64\n", true, true},
+		{"wrong version", "Name : omixoro\nVersion : 0.9.0-1\nArchitecture : x86_64\n", false, false},
+		{"wrong architecture", "Name : omixoro\nVersion : 1.0.0-1\nArchitecture : aarch64\n", false, false},
+		{"duplicate identity", "Name : omixoro\nName : unrelated\nVersion : 1.0.0-1\nArchitecture : x86_64\n", false, false},
+		{"failed transaction", "Name : omixoro\nVersion : 1.0.0-1\nArchitecture : x86_64\n", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, name := range []string{"package", "fail"} {
-				_ = os.Remove("/tmp/omihomo-package-fixture/" + name)
+				_ = os.Remove("/tmp/omixoro-package-fixture/" + name)
 			}
-			if err := os.WriteFile("/tmp/omihomo-package-fixture/metadata", []byte(tc.metadata), 0600); err != nil {
+			if err := os.WriteFile("/tmp/omixoro-package-fixture/metadata", []byte(tc.metadata), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if tc.fail {
-				if err := os.WriteFile("/tmp/omihomo-package-fixture/fail", nil, 0600); err != nil {
+				if err := os.WriteFile("/tmp/omixoro-package-fixture/fail", nil, 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -324,7 +324,7 @@ func TestAuthenticatedPacmanBoundary(t *testing.T) {
 			if (err == nil) != (tc.reachesPacman && !tc.fail) {
 				t.Fatalf("transaction error: %v", err)
 			}
-			data, readErr := os.ReadFile("/tmp/omihomo-package-fixture/package")
+			data, readErr := os.ReadFile("/tmp/omixoro-package-fixture/package")
 			if tc.reachesPacman {
 				if readErr != nil || !bytes.Equal(data, f.packageData) {
 					t.Fatalf("transaction bytes: %q, %v", data, readErr)

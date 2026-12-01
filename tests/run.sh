@@ -20,7 +20,7 @@ if command -v qs >/dev/null 2>&1; then
   else
     printf 'skipping panel interaction tests: Omarchy shell is not installed\n'
   fi
-elif [[ ${OMIHOMO_REQUIRE_QML:-0} == 1 ]]; then
+elif [[ ${OMIXORO_REQUIRE_QML:-0} == 1 ]]; then
   printf 'QML service tests need Quickshell\n' >&2
   exit 2
 else

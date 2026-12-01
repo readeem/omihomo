@@ -12,7 +12,7 @@ import (
 	"github.com/readeem/mixray/component/geodata/router"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/readeem/omihomo/internal/core"
+	"github.com/readeem/omixoro/internal/core"
 )
 
 func TestParseLinks(t *testing.T) {

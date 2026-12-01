@@ -1,4 +1,4 @@
-module github.com/readeem/omihomo
+module github.com/readeem/omixoro
 
 go 1.27.4
 

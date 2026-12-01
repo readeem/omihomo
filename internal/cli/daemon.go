@@ -14,16 +14,16 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
-	"github.com/readeem/omihomo/internal/client"
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/core/fakecore"
-	"github.com/readeem/omihomo/internal/core/mixray"
-	"github.com/readeem/omihomo/internal/daemon"
-	"github.com/readeem/omihomo/internal/owner"
-	"github.com/readeem/omihomo/internal/protocol"
-	"github.com/readeem/omihomo/internal/state"
-	"github.com/readeem/omihomo/internal/systemd"
-	"github.com/readeem/omihomo/internal/tailscale"
+	"github.com/readeem/omixoro/internal/client"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/core/fakecore"
+	"github.com/readeem/omixoro/internal/core/mixray"
+	"github.com/readeem/omixoro/internal/daemon"
+	"github.com/readeem/omixoro/internal/owner"
+	"github.com/readeem/omixoro/internal/protocol"
+	"github.com/readeem/omixoro/internal/state"
+	"github.com/readeem/omixoro/internal/systemd"
+	"github.com/readeem/omixoro/internal/tailscale"
 )
 
 func (a *app) daemonCommand() *ffcli.Command {
@@ -33,7 +33,7 @@ func (a *app) daemonCommand() *ffcli.Command {
 	coreName := set.String("core", "", "force mihomo or fake for tests; empty follows the saved choice")
 	home := set.String("home", defaultHome, "the core's directory for its state and geodata")
 	stateDir := set.String("state", state.DefaultDir, "the daemon's directory for settings and subscriptions")
-	cmd := &ffcli.Command{Name: "daemon", ShortUsage: "omihomo daemon [flags]", ShortHelp: "run the daemon",
+	cmd := &ffcli.Command{Name: "daemon", ShortUsage: "omixoro daemon [flags]", ShortHelp: "run the daemon",
 		LongHelp: "Serves until SIGTERM or SIGINT. Under systemd it takes the socket from socket\n" +
 			"activation and reports readiness; started by hand it binds --socket itself.",
 		FlagSet: set}
@@ -69,7 +69,7 @@ func (a *app) daemonCommand() *ffcli.Command {
 	return cmd
 }
 
-const defaultHome = "/var/lib/omihomo/core"
+const defaultHome = "/var/lib/omixoro/core"
 
 func serve(ctx context.Context, log *slog.Logger, c core.Core, socket, ownerFile string, opts ...daemon.ConfigOpt) error {
 	listeners, err := systemd.Listeners()

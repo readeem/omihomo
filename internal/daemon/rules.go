@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // userRuleTypes are the rule types the owner can add. Each value is checked

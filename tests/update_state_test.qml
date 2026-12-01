@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell
-import "../widget" as Omihomo
+import "../widget" as Omixoro
 
 ShellRoot {
   id: suite
@@ -8,7 +8,7 @@ ShellRoot {
   property int step: 0
   property bool passed: true
   property bool automaticCompleted: false
-  readonly property string fixtures: Quickshell.env("OMIHOMO_UPDATE_FIXTURES")
+  readonly property string fixtures: Quickshell.env("OMIXORO_UPDATE_FIXTURES")
   readonly property var cases: [
     { command: "good command", installed: "1.0.0-1", available: "1.0.1-1", update: true },
     { command: "error", error: "Network unavailable", retain: true },
@@ -48,7 +48,7 @@ ShellRoot {
     updater.check()
   }
 
-  Omihomo.UpdateService {
+  Omixoro.UpdateService {
     id: updater
     enabled: false
     onCompleted: {
@@ -59,13 +59,13 @@ ShellRoot {
         suite.equal(installedVersion, current.installed, current.command + " installed")
         suite.equal(availableVersion, current.available, current.command + " available")
         suite.equal(updateAvailable, current.update, current.command + " newer")
-        suite.equal(releaseUrl, "https://github.com/readeem/omihomo/releases/tag/v1.0.1", "validated notes")
+        suite.equal(releaseUrl, "https://github.com/readeem/omixoro/releases/tag/v1.0.1", "validated notes")
       }
       if (current.retain) {
         suite.equal(installedVersion, "1.0.0-1", "failure retains installed")
         suite.equal(availableVersion, "1.0.1-1", "failure retains latest")
         suite.equal(updateAvailable, true, "failure retains update")
-        suite.equal(releaseUrl, "https://github.com/readeem/omihomo/releases/tag/v1.0.1", "failure retains safe notes")
+        suite.equal(releaseUrl, "https://github.com/readeem/omixoro/releases/tag/v1.0.1", "failure retains safe notes")
       }
       // Re-enabling a cached service must not start another process.
       enabled = true
@@ -78,7 +78,7 @@ ShellRoot {
     }
   }
 
-  Omihomo.UpdateService {
+  Omixoro.UpdateService {
     commandPath: suite.fixtures + "/equal"
     onCompleted: {
       suite.equal(error, "", "automatic check succeeds")
@@ -89,7 +89,7 @@ ShellRoot {
 
   // A fake clock drives the schedule: each check moves the next one a full cache period on,
   // and enabling before then waits for it.
-  Omihomo.UpdateService {
+  Omixoro.UpdateService {
     id: scheduled
     property double now: 1000
     property int checks: 0

@@ -19,7 +19,7 @@ Optionally, from a separate checkout of the published release, check that the im
 without changing anything:
 
 ```sh
-go run ./cmd/omihomo preflight \
+go run ./cmd/omixoro preflight \
   --legacy-data "${XDG_DATA_HOME:-$HOME/.local/share}/omihomo"
 ```
 
@@ -29,7 +29,7 @@ the old CLI, and keep that checkout until the cutover is verified.
 ## Cut over
 
 ```sh
-omarchy plugin update dev.readeem.omihomo
+omarchy plugin update dev.readeem.omixoro
 omarchy restart shell
 ```
 
@@ -44,7 +44,7 @@ in the widget from the same account with the same XDG paths; it resumes the clai
 settings sync, and never takes the core from another account. **Claim core** is the explicit
 transfer to this account. A failed cutover
 restores the old runtime, but a completed one has no undo: the old data directory is the
-rollback. Never delete `/var/lib/omihomo` to force another import.
+rollback. Never delete `/var/lib/omixoro` to force another import.
 
 ## Clean up
 

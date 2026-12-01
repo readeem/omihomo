@@ -20,10 +20,10 @@ import (
 )
 
 // DefaultPath is where the install step records the owner.
-const DefaultPath = "/var/lib/omihomo/owner"
+const DefaultPath = "/var/lib/omixoro/owner"
 
 // ErrUnclaimed means no owner has been recorded yet.
-var ErrUnclaimed = errors.New("no owner has claimed this omihomo install")
+var ErrUnclaimed = errors.New("no owner has claimed this omixoro install")
 
 // Load returns the owner uid recorded at path.
 func Load(path string) (int, error) {

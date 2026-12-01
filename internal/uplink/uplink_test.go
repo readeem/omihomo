@@ -18,9 +18,9 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/readeem/omihomo/internal/fetch"
-	"github.com/readeem/omihomo/internal/testdns"
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/fetch"
+	"github.com/readeem/omixoro/internal/testdns"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 func TestPrivateDownloadBlockedWhileProviderDNSStaysReachable(t *testing.T) {
@@ -71,7 +71,7 @@ func TestNoProviderDNSNeverUsesTheSystemResolver(t *testing.T) {
 }
 
 func TestUplinkBypassesTunnelDNSInterception(t *testing.T) {
-	switch os.Getenv("OMIHOMO_UPLINK_TEST") {
+	switch os.Getenv("OMIXORO_UPLINK_TEST") {
 	case "provider":
 		testdns.Serve(t, "192.0.2.53:53", "1.1.1.1")
 		testdns.Serve(t, "192.0.2.54:53", "192.0.2.54")
@@ -100,7 +100,7 @@ func TestUplinkBypassesTunnelDNSInterception(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		t.Cleanup(cancel)
 		provider := exec.CommandContext(ctx, "ip", "netns", "exec", "provider", binary, "-test.run=^TestUplinkBypassesTunnelDNSInterception$")
-		provider.Env = append(os.Environ(), "OMIHOMO_UPLINK_TEST=provider")
+		provider.Env = append(os.Environ(), "OMIXORO_UPLINK_TEST=provider")
 		input, err := provider.StdinPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -128,7 +128,7 @@ func TestUplinkBypassesTunnelDNSInterception(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tunnel, err := net.InterfaceByName("omihomo")
+		tunnel, err := net.InterfaceByName("omixoro")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -231,19 +231,19 @@ ip -n provider addr add 192.0.2.54/24 dev peer0
 ip -n provider addr add 100.64.0.53/32 dev peer0
 ip -n provider link set peer0 up
 ip -n provider link set lo up
-ip tuntap add dev omihomo mode tun
-ip addr add 198.18.0.1/30 dev omihomo
-ip link set omihomo up
-ip route add default dev omihomo table 2022
+ip tuntap add dev omixoro mode tun
+ip addr add 198.18.0.1/30 dev omixoro
+ip link set omixoro up
+ip route add default dev omixoro table 2022
 ip rule add priority 9000 not dport 53 table main suppress_prefixlength 0
 ip rule add priority 9001 iif lo from 0.0.0.0/32 table 2022
 ip rule add priority 9001 iif lo from 198.18.0.0/30 table 2022
 nft add table ip test
 nft 'add chain ip test output { type nat hook output priority mangle; policy accept; }'
-nft 'add rule ip test output oifname "omihomo" meta l4proto tcp redirect to :9'
+nft 'add rule ip test output oifname "omixoro" meta l4proto tcp redirect to :9'
 exec "$1" -test.run='^TestUplinkBypassesTunnelDNSInterception$'
 `, "uplink-test", binary)
-		command.Env = append(os.Environ(), "OMIHOMO_UPLINK_TEST=client")
+		command.Env = append(os.Environ(), "OMIXORO_UPLINK_TEST=client")
 		output, err := command.CombinedOutput()
 		if err != nil {
 			t.Fatalf("isolated uplink recovery: %v\n%s", err, output)

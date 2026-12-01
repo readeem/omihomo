@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch Omixoro settings and rules
+
+[Path]
+PathChanged=%E/omixoro
+PathChanged=%E/omixoro/settings.json
+PathChanged=%E/omixoro/rules.json
+
+[Install]
+WantedBy=default.target

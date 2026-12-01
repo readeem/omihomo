@@ -7,13 +7,13 @@ import (
 	"github.com/readeem/mixray/component/process"
 	"github.com/readeem/mixray/constant"
 
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func processAttribution(m *constant.Metadata) (string, protocol.ProcessStatus, protocol.ProcessReason) {
 	switch {
 	case m.Type == constant.INNER:
-		return constant.MihomoName, protocol.ProcessInternal, ""
+		return "mixray", protocol.ProcessInternal, ""
 	case m.Process != "":
 		return m.Process, protocol.ProcessResolved, ""
 	case !m.SrcIP.IsValid() || m.SrcIP.IsUnspecified() || m.SrcPort == 0:

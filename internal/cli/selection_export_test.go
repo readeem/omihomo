@@ -18,7 +18,7 @@ func TestSelectionExportRejectsUntrustedChildOutput(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSelectionExportProcess$")
-			cmd.Env = append(os.Environ(), "OMIHOMO_TEST_EXPORT_MODE="+mode)
+			cmd.Env = append(os.Environ(), "OMIXORO_TEST_EXPORT_MODE="+mode)
 			_, err := runSelectionExport(cmd, nil)
 			if err == nil {
 				t.Fatal("untrusted export accepted")
@@ -52,7 +52,7 @@ func TestSelectionExportCancelsBlockedChild(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSelectionExportProcess$")
-	cmd.Env = append(os.Environ(), "OMIHOMO_TEST_EXPORT_MODE=blocked")
+	cmd.Env = append(os.Environ(), "OMIXORO_TEST_EXPORT_MODE=blocked")
 	cmd.ExtraFiles = []*os.File{readyWrite, blockRead}
 	done := make(chan error, 1)
 	go func() { _, err := runSelectionExport(cmd, nil); done <- err }()
@@ -67,7 +67,7 @@ func TestSelectionExportCancelsBlockedChild(t *testing.T) {
 }
 
 func TestSelectionExportProcess(t *testing.T) {
-	switch os.Getenv("OMIHOMO_TEST_EXPORT_MODE") {
+	switch os.Getenv("OMIXORO_TEST_EXPORT_MODE") {
 	case "":
 		return
 	case "invalid-json":

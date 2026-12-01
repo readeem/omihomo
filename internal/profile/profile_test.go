@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // links reads scheme://password@server:port#name lines, base64 or not.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/cli"
+	"github.com/readeem/omixoro/internal/cli"
 )
 
 func TestMigrationPreflightLeavesLegacyDataUntouched(t *testing.T) {
@@ -27,7 +27,7 @@ func TestMigrationPreflightLeavesLegacyDataUntouched(t *testing.T) {
 		}
 	}
 	t.Setenv("TMPDIR", dir)
-	t.Setenv("OMIHOMO_SOCKET", filepath.Join(dir, "no-daemon"))
+	t.Setenv("OMIXORO_SOCKET", filepath.Join(dir, "no-daemon"))
 	code, out, errOut := run(t, "", "preflight", "--legacy-data", data)
 	var result struct {
 		Import bool `json:"import"`

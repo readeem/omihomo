@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
-	"github.com/readeem/omihomo/internal/client"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/client"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // Rule indices count leaves in document order, including disabled rules.
@@ -169,8 +169,8 @@ func (a *app) ruleCommand() *ffcli.Command {
 	categoryToggle := func(enabled bool) func(context.Context, *client.Client, *protocol.ApplyArgs, []string) error {
 		return func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
 			switch args[0] {
-			case "omihomo":
-				v.Settings.OmihomoRulesDisabled = !enabled
+			case "omixoro":
+				v.Settings.OmixoroRulesDisabled = !enabled
 			case "subscription":
 				v.Settings.SubscriptionRulesDisabled = !enabled
 			default:
@@ -200,13 +200,13 @@ func (a *app) ruleCommand() *ffcli.Command {
 		v.Rules = slices.Insert(v.Rules, to-1, e)
 		return nil
 	}
-	return a.group("rule", "omihomo rule <command>", "manage ordered rules and named categories",
-		a.call("list", "omihomo rule list [--pretty]", "list rules and categories in match order", nargs(0, protocol.OpRules, nil)),
-		edit("add", "omihomo rule add <type> <value> <target> [params] [category-id] [enabled] [new-category]", "add a rule", 3, 7, 0, save(false)),
-		edit("update", "omihomo rule update <index> <type> <value> <target> [params] [category-id] [enabled] [new-category]", "edit or move a rule between categories", 4, 8, 1, save(true)),
-		edit("enable", "omihomo rule enable <index>", "enable a rule", 1, 1, 1, toggleRule(true)),
-		edit("disable", "omihomo rule disable <index>", "disable a rule", 1, 1, 1, toggleRule(false)),
-		edit("move", "omihomo rule move <from> <to>", "reorder rules within their category", 2, 2, 2, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
+	return a.group("rule", "omixoro rule <command>", "manage ordered rules and named categories",
+		a.call("list", "omixoro rule list [--pretty]", "list rules and categories in match order", nargs(0, protocol.OpRules, nil)),
+		edit("add", "omixoro rule add <type> <value> <target> [params] [category-id] [enabled] [new-category]", "add a rule", 3, 7, 0, save(false)),
+		edit("update", "omixoro rule update <index> <type> <value> <target> [params] [category-id] [enabled] [new-category]", "edit or move a rule between categories", 4, 8, 1, save(true)),
+		edit("enable", "omixoro rule enable <index>", "enable a rule", 1, 1, 1, toggleRule(true)),
+		edit("disable", "omixoro rule disable <index>", "disable a rule", 1, 1, 1, toggleRule(false)),
+		edit("move", "omixoro rule move <from> <to>", "reorder rules within their category", 2, 2, 2, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
 			from, err := positive(args[0])
 			if err != nil {
 				return err
@@ -231,8 +231,8 @@ func (a *app) ruleCommand() *ffcli.Command {
 			*list = slices.Insert(*list, dest, r)
 			return nil
 		}),
-		edit("entry-move", "omihomo rule entry-move <from> <to>", "reorder a category or standalone rule", 2, 2, 2, moveEntry),
-		edit("remove", "omihomo rule remove <index>", "remove a rule", 1, 1, 1, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
+		edit("entry-move", "omixoro rule entry-move <from> <to>", "reorder a category or standalone rule", 2, 2, 2, moveEntry),
+		edit("remove", "omixoro rule remove <index>", "remove a rule", 1, 1, 1, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
 			n, err := positive(args[0])
 			if err != nil {
 				return err
@@ -244,8 +244,8 @@ func (a *app) ruleCommand() *ffcli.Command {
 			*list = slices.Delete(*list, at, at+1)
 			return nil
 		}),
-		a.group("category", "omihomo rule category <command>", "manage named rule categories",
-			edit("rename", "omihomo rule category rename <id> <name>", "rename a category", 2, 2, 0, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
+		a.group("category", "omixoro rule category <command>", "manage named rule categories",
+			edit("rename", "omixoro rule category rename <id> <name>", "rename a category", 2, 2, 0, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
 				at, err := categoryAt(v.Rules, args[0])
 				if err != nil {
 					return err
@@ -253,9 +253,9 @@ func (a *app) ruleCommand() *ffcli.Command {
 				v.Rules[at].Category.Name = args[1]
 				return nil
 			}),
-			edit("enable", "omihomo rule category enable <id>", "enable a category", 1, 1, 0, categoryToggle(true)),
-			edit("disable", "omihomo rule category disable <id>", "disable a category", 1, 1, 0, categoryToggle(false)),
-			edit("target", "omihomo rule category target <id> <target>", "change all routing targets in a user category", 2, 2, 0, func(ctx context.Context, c *client.Client, v *protocol.ApplyArgs, args []string) error {
+			edit("enable", "omixoro rule category enable <id>", "enable a category", 1, 1, 0, categoryToggle(true)),
+			edit("disable", "omixoro rule category disable <id>", "disable a category", 1, 1, 0, categoryToggle(false)),
+			edit("target", "omixoro rule category target <id> <target>", "change all routing targets in a user category", 2, 2, 0, func(ctx context.Context, c *client.Client, v *protocol.ApplyArgs, args []string) error {
 				at, err := categoryAt(v.Rules, args[0])
 				if err != nil {
 					return err
@@ -271,7 +271,7 @@ func (a *app) ruleCommand() *ffcli.Command {
 				}
 				return nil
 			}),
-			edit("remove", "omihomo rule category remove <id>", "ungroup a category without deleting its rules", 1, 1, 0, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
+			edit("remove", "omixoro rule category remove <id>", "ungroup a category without deleting its rules", 1, 1, 0, func(_ context.Context, _ *client.Client, v *protocol.ApplyArgs, args []string) error {
 				at, err := categoryAt(v.Rules, args[0])
 				if err != nil {
 					return err

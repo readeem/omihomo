@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/readeem/omihomo/internal/update"
+	"github.com/readeem/omixoro/internal/update"
 )
 
 func main() {
@@ -34,10 +34,10 @@ func run() error {
 	args := os.Args[1:]
 	if len(args) == 0 || (args[0] == "check" && len(args) != 1) ||
 		(args[0] != "check" && (len(args) != 2 || (args[0] != "install" && args[0] != "update"))) {
-		return fmt.Errorf("usage: omihomo-update check | install VERSION | update VERSION")
+		return fmt.Errorf("usage: omixoro-update check | install VERSION | update VERSION")
 	}
 	if args[0] != "check" && os.Geteuid() != 0 {
-		return fmt.Errorf("run the plugin's bin/omihomo-install.sh script to authenticate installation")
+		return fmt.Errorf("run the plugin's bin/omixoro-install.sh script to authenticate installation")
 	}
 	key, err := update.PublicKey()
 	if err != nil {

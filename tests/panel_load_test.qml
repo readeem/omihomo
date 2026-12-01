@@ -1,17 +1,17 @@
 import QtQuick
 import Quickshell
 import qs.Ui
-import "omihomo/widget" as Omihomo
+import "omixoro/widget" as Omixoro
 
 // Loads the panel on the shell it is staged with and shows every view, for
 // panel_state_test.sh to fail on any QML warning the widget raises there.
 ShellRoot {
-  PluginBarApi { id: bar; pluginId: "dev.readeem.omihomo" }
+  PluginBarApi { id: bar; pluginId: "dev.readeem.omixoro" }
 
   FloatingWindow {
     implicitWidth: 422
     implicitHeight: 722
-    Omihomo.Panel {
+    Omixoro.Panel {
       id: panel
       width: 420
       height: 720

@@ -13,7 +13,7 @@ Item {
   property int step: 0
   property int ticks: 0
   property bool done: false
-  readonly property string sockets: Quickshell.env("OMIHOMO_TEST_SOCKETS") || ""
+  readonly property string sockets: Quickshell.env("OMIXORO_TEST_SOCKETS") || ""
 
   function socket(name) {
     return sockets + "/" + name + ".sock"

@@ -20,9 +20,9 @@ import (
 	"github.com/readeem/mixray/constant"
 	"github.com/readeem/mixray/tunnel"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/httpcause"
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/httpcause"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 type uplinkDNS struct {

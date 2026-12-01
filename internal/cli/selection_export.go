@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/readeem/omihomo/internal/migration"
+	"github.com/readeem/omixoro/internal/migration"
 )
 
 func exportOwner() (int, int, error) {
@@ -43,7 +43,7 @@ func selectionExporter(uid, gid int) migration.Exporter {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, executable, "--internal-export-selections")
-		temp, err := os.MkdirTemp("/tmp", "omihomo-selection-helper-*")
+		temp, err := os.MkdirTemp("/tmp", "omixoro-selection-helper-*")
 		if err != nil {
 			return nil, err
 		}

@@ -1,4 +1,4 @@
-// Package tailscale applies Omihomo's fixed loopback proxy to tailscaled.
+// Package tailscale applies Omixoro's fixed loopback proxy to tailscaled.
 package tailscale
 
 import (
@@ -16,11 +16,11 @@ import (
 
 const (
 	dropInDir = "/etc/systemd/system/tailscaled.service.d"
-	filename  = "omihomo.conf"
+	filename  = "omixoro.conf"
 	content   = "[Service]\nEnvironment=HTTP_PROXY=http://127.0.0.1:7899\nEnvironment=HTTPS_PROXY=http://127.0.0.1:7899\nEnvironment=NO_PROXY=localhost,127.0.0.1,::1,100.64.0.0/10,fd7a:115c:a1e0::/48\n"
 )
 
-// Sync installs or removes only Omihomo's proxy drop-in and reloads tailscaled.
+// Sync installs or removes only Omixoro's proxy drop-in and reloads tailscaled.
 func Sync(ctx context.Context, enabled bool) error {
 	return syncDropIn(ctx, dropInDir, enabled, func(ctx context.Context, args ...string) error {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -88,7 +88,7 @@ func syncDropIn(ctx context.Context, dir string, enabled bool, run func(context.
 }
 
 func write(root *os.Root, data []byte) error {
-	const temp = ".omihomo.conf.tmp"
+	const temp = ".omixoro.conf.tmp"
 	if err := root.Remove(temp); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

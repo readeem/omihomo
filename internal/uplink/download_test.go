@@ -7,7 +7,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/readeem/omihomo/internal/uplink"
+	"github.com/readeem/omixoro/internal/uplink"
 )
 
 func TestDownloadAddresses(t *testing.T) {

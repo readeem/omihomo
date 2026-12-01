@@ -1,6 +1,6 @@
 # Release workflow
 
-Tags publish the `omihomo` package to GitHub Releases; the `release` branch, which Omarchy
+Tags publish the `omixoro` package to GitHub Releases; the `release` branch, which Omarchy
 installs the plugin from, follows them ([ADR-0007](adr/0007-release-branch.md)).
 
 ## Configure publication
@@ -24,7 +24,7 @@ installs the plugin from, follows them ([ADR-0007](adr/0007-release-branch.md)).
 
    ```sh
    umask 077
-   ssh-keygen -t ed25519 -N '' -C 'Omihomo release branch' -f "$DEPLOY_KEY"
+   ssh-keygen -t ed25519 -N '' -C 'Omixoro release branch' -f "$DEPLOY_KEY"
    gh repo deploy-key add "$DEPLOY_KEY.pub" --allow-write --title 'release branch'
    gh secret set OMIHOMO_RELEASE_DEPLOY_KEY --env release < "$DEPLOY_KEY"
    ```

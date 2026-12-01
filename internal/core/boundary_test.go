@@ -26,11 +26,11 @@ func TestOnlyTheAdapterImportsProxyEngines(t *testing.T) {
 		"github.com/metacubex/mihomo",
 		"github.com/xtls/xray-core",
 	}
-	for _, line := range goList(t, "-tags", "with_gvisor", "-f", `{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}`, "github.com/readeem/omihomo/...") {
+	for _, line := range goList(t, "-tags", "with_gvisor", "-f", `{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}`, "github.com/readeem/omixoro/...") {
 		pkg, imports, _ := strings.Cut(line, " ")
 		for imp := range strings.FieldsSeq(imports) {
 			for _, root := range engines {
-				if root == mixray && pkg == "github.com/readeem/omihomo/internal/core/mixray" {
+				if root == mixray && pkg == "github.com/readeem/omixoro/internal/core/mixray" {
 					continue
 				}
 				if imp == root || strings.HasPrefix(imp, root+"/") {
@@ -42,7 +42,7 @@ func TestOnlyTheAdapterImportsProxyEngines(t *testing.T) {
 }
 
 func TestTheBinaryOmitsMixrayControllerAndXrayCLI(t *testing.T) {
-	for _, dep := range goList(t, "-tags", "with_gvisor", "-deps", "github.com/readeem/omihomo/cmd/omihomo") {
+	for _, dep := range goList(t, "-tags", "with_gvisor", "-deps", "github.com/readeem/omixoro/cmd/omixoro") {
 		if dep == mixray+"/hub" || strings.HasPrefix(dep, mixray+"/hub/route") ||
 			dep == mixray+"/internal/xray-core/main" || strings.HasPrefix(dep, mixray+"/internal/xray-core/main/distro/") {
 			t.Errorf("the binary links %s", dep)

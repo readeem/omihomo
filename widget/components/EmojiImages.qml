@@ -11,7 +11,7 @@ import "../Model.js" as Model
 QtObject {
   id: emoji
 
-  readonly property string dir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omihomo/emoji"
+  readonly property string dir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omixoro/emoji"
   property var images: ({})
   property var _requested: ({})
   property var _queue: []
@@ -29,7 +29,7 @@ QtObject {
 
   function render() {
     if (process.running || _queue.length === 0) return
-    var args = ["bash", "-c", script, "omihomo-emoji", dir]
+    var args = ["bash", "-c", script, "omixoro-emoji", dir]
     for (let i = 0; i < _queue.length; i++) args.push(Model.emojiKey(_queue[i]), _queue[i])
     _queue = []
     process.command = args

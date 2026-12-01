@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/core/connlog"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/core/connlog"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 // Delays are what TestDelay reports for each fixture proxy; 0 is a failure.

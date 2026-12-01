@@ -3,8 +3,8 @@ package daemon
 import (
 	"slices"
 
-	"github.com/readeem/omihomo/internal/core"
-	"github.com/readeem/omihomo/internal/protocol"
+	"github.com/readeem/omixoro/internal/core"
+	"github.com/readeem/omixoro/internal/protocol"
 )
 
 func (d *server) groupConfig() core.Config {

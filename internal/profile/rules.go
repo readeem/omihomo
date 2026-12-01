@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/readeem/omihomo/internal/core"
+	"github.com/readeem/omixoro/internal/core"
 )
 
 // commaValues are the rule types whose value may hold commas, as mihomo

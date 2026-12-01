@@ -27,8 +27,8 @@ cmp -s "$work/actual.der" "$work/expected.der" || {
   exit 1
 }
 
-package="$dist/omihomo-$version-1-x86_64.pkg.tar.zst"
-installer="$dist/omihomo-update-$version-x86_64"
+package="$dist/omixoro-$version-1-x86_64.pkg.tar.zst"
+installer="$dist/omixoro-update-$version-x86_64"
 [[ -f $package && ! -L $package && -f $installer && ! -L $installer ]] || {
   echo 'release package and installer must be regular files' >&2
   exit 1
@@ -44,12 +44,19 @@ installer_hash=$(openssl dgst -sha256 -r "$installer")
 package_hash=${package_hash%% *}
 installer_hash=${installer_hash%% *}
 [[ $package_hash =~ ^[0-9a-f]{64}$ && $installer_hash =~ ^[0-9a-f]{64}$ ]]
-printf '%s\n' 'OMIHOMO-RELEASE-1' "version=$version" 'pkgrel=1' 'arch=x86_64' \
-  "package-size=$package_size" "package-sha256=$package_hash" \
-  "installer-size=$installer_size" "installer-sha256=$installer_hash" > "$work/manifest"
-openssl pkeyutl -sign -rawin -inkey "$work/private.pem" -in "$work/manifest" -out "$work/signature"
-[[ $(stat -c %s "$work/signature") == 64 ]]
-openssl pkeyutl -verify -rawin -pubin -inkey "$root/internal/update/release.pub" \
-  -in "$work/manifest" -sigfile "$work/signature" >/dev/null
-mv -- "$work/manifest" "$dist/omihomo-release.txt"
-mv -- "$work/signature" "$dist/omihomo-release.txt.sig"
+sign_manifest() {
+  local name=$1 format=$2
+  printf '%s\n' "$format" "version=$version" 'pkgrel=1' 'arch=x86_64' \
+    "package-size=$package_size" "package-sha256=$package_hash" \
+    "installer-size=$installer_size" "installer-sha256=$installer_hash" > "$work/manifest"
+  openssl pkeyutl -sign -rawin -inkey "$work/private.pem" -in "$work/manifest" -out "$work/signature"
+  [[ $(stat -c %s "$work/signature") == 64 ]]
+  openssl pkeyutl -verify -rawin -pubin -inkey "$root/internal/update/release.pub" \
+    -in "$work/manifest" -sigfile "$work/signature" >/dev/null
+  mv -- "$work/manifest" "$dist/$name-release.txt"
+  mv -- "$work/signature" "$dist/$name-release.txt.sig"
+}
+
+sign_manifest omixoro OMIXORO-RELEASE-1
+# The published Omihomo widget discovers the update before it fetches the new installer.
+sign_manifest omihomo OMIHOMO-RELEASE-1
