@@ -153,6 +153,7 @@ Item {
   property var hopTrace: Model.readEgress(null)
   property bool traceTesting: false
   property bool traceFailed: false
+  property string traceFailure: ""
   property bool _traceQueued: false
 
   // Widget probe results sit above the groups stream. A push may have left the
@@ -327,6 +328,7 @@ Item {
       if (error) {
         clearTrace()
         traceFailed = coreRunning
+        traceFailure = error.message || ""
       }
       break
     case "rules": applyRules(data); break
@@ -483,12 +485,13 @@ Item {
         && group === root.primaryGroup && config === root.currentConfig) {
         const egress = Model.readEgress(result)
         root.traceFailed = !!error || egress.ip === "" || egress.latency <= 0
+        root.traceFailure = root.traceFailed ? ((error && error.message) || egress.failure || "No egress measurement completed") : ""
         root.egressIp = egress.ip
         root.egressIpv6 = egress.ipv6
         root.egressLatency = egress.latency
         root.hopTrace = Model.readEgress(result && result.hop)
         if (config !== "" && !root._testingConfigs.includes(config) && root.configTestResults[config] === previousTest)
-          root.finishConfigTests({ [config]: root.hopTrace.latency }, { [config]: revision })
+          root.finishConfigTests({ [config]: root.hopTrace.latency }, { [config]: root.hopTrace.failure || (error && (error.hop_failure || error.message)) || "" }, { [config]: revision })
       }
       if (!root._manualTrace) return
       root._manualTrace = false
@@ -570,6 +573,7 @@ Item {
     egressLatency = 0
     hopTrace = Model.readEgress(null)
     traceFailed = false
+    traceFailure = ""
   }
 
   function forgetRuntime() {
@@ -1053,6 +1057,11 @@ Item {
     return result ? String(result.state || "") : ""
   }
 
+  function configTestFailure(name) {
+    const result = configTestResults[name]
+    return result && result.state === "failed" ? result.failure : ""
+  }
+
   function configDelay(name) {
     var result = configTestResults[String(name)]
     if (result && result.state === "success") return Number(result.delay) || 0
@@ -1067,14 +1076,14 @@ Item {
   // Publish the whole batch once. Config rows then move straight from
   // "testing" to their final result without repainting one by one. A config
   // that changed while it was measured stays unknown.
-  function finishConfigTests(delays, revisions) {
+  function finishConfigTests(delays, failures, revisions) {
     var next = Object.assign(Object.create(null), configTestResults)
     for (const name of Object.keys(delays)) {
       if (revisions[name] !== configRevision(name)) continue
       const delay = delays[name]
       next[name] = isFinite(delay) && delay > 0
         ? { state: "success", delay: delay, revision: revisions[name] }
-        : { state: "failed", delay: 0, revision: revisions[name] }
+        : { state: "failed", delay: 0, failure: failures[name] || "No latency measurement completed", revision: revisions[name] }
     }
     configTestResults = next
   }
@@ -1088,7 +1097,7 @@ Item {
       root._testingConfigs = []
       if (error) return root.finishPingTest(error)
       const delays = Model.readDelays(result)
-      root.finishConfigTests(delays, revisions)
+      root.finishConfigTests(delays, Model.readProbeFailures(result), revisions)
       const complete = names.every(function(name) { return delays[name] !== undefined })
       root.finishPingTest(complete ? null
         : { code: "core_failed", message: names.length === 1 && root._testingGroup === ""
@@ -1102,7 +1111,6 @@ Item {
   function finishPingTest(error) {
     if (error) _groupTestError = error
     if (pingTestsRunning) return
-    delayTimer.stop()
     if (_groupTestError) {
       reportError(_groupTestError, "configs")
     } else if (_testingGroup !== "") {
@@ -1135,16 +1143,6 @@ Item {
     _testingConfigs = []
     _testingGroup = ""
     _groupTestError = null
-    delayTimer.stop()
-  }
-
-  Timer {
-    id: delayTimer
-    interval: 32000
-    onTriggered: {
-      root.cancelDelayTest()
-      root.reportError({ code: "core_failed", message: "Latency test timed out" }, "configs")
-    }
   }
 
   function testConfig(name) {
@@ -1156,7 +1154,6 @@ Item {
       const group = Model.groupForConfig(groups, name)
       if (group !== "") runDelayTest({ group: group, proxies: [name] }, [name])
     }
-    if (pingTestsRunning) delayTimer.restart()
   }
 
   function testGroup(name) {
@@ -1170,7 +1167,6 @@ Item {
     _testingGroup = name
     if (names.length > 0) runDelayTest({ group: name, except: sharesEgress ? selected : undefined }, names)
     if (sharesEgress) startManualTrace()
-    if (pingTestsRunning) delayTimer.restart()
   }
 
   function startManualTrace() {

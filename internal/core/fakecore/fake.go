@@ -170,15 +170,15 @@ func (c *Core) Select(ctx context.Context, cfg core.Config, group, proxy string)
 	return nil
 }
 
-func (c *Core) TestDelay(ctx context.Context, group string, proxies []string, except string) (map[string]int, error) {
+func (c *Core) TestDelay(ctx context.Context, group string, proxies []string, except string) (protocol.DelayResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.running {
-		return nil, core.ErrNotRunning
+		return protocol.DelayResult{}, core.ErrNotRunning
 	}
 	g := c.group(group)
 	if g == nil {
-		return nil, fmt.Errorf("group %q: %w", group, core.ErrNotFound)
+		return protocol.DelayResult{}, fmt.Errorf("group %q: %w", group, core.ErrNotFound)
 	}
 	out := map[string]int{}
 	for _, m := range g.Members {
@@ -189,7 +189,7 @@ func (c *Core) TestDelay(ctx context.Context, group string, proxies []string, ex
 	}
 	for _, name := range proxies {
 		if _, ok := out[name]; !ok {
-			return nil, fmt.Errorf("proxy %q in group %q: %w", name, group, core.ErrNotFound)
+			return protocol.DelayResult{}, fmt.Errorf("proxy %q in group %q: %w", name, group, core.ErrNotFound)
 		}
 	}
 	for i := range c.groups {
@@ -200,7 +200,16 @@ func (c *Core) TestDelay(ctx context.Context, group string, proxies []string, ex
 			}
 		}
 	}
-	return out, nil
+	result := protocol.DelayResult{Delays: out}
+	for name, delay := range out {
+		if delay == 0 {
+			if result.Failures == nil {
+				result.Failures = make(map[string]string)
+			}
+			result.Failures[name] = "IPv4: EOF\nIPv6: HTTP 502"
+		}
+	}
+	return result, nil
 }
 
 func (c *Core) Rules(ctx context.Context) ([]protocol.Rule, error) {
@@ -305,8 +314,10 @@ func (c *Core) Traffic(ctx context.Context) (protocol.Traffic, error) {
 	return protocol.Traffic{Up: 2048, Down: 65536}, nil
 }
 
-func (c *Core) DialProxy(ctx context.Context, proxy, address string) (net.Conn, error) {
-	return c.DialContext(ctx, "tcp", address)
+func (c *Core) PrepareProbe(_ context.Context, _, address string) (func(context.Context) (net.Conn, error), error) {
+	return func(ctx context.Context) (net.Conn, error) {
+		return c.DialContext(ctx, "tcp", address)
+	}, nil
 }
 
 func (c *Core) DialContext(ctx context.Context, network, address string) (net.Conn, error) {

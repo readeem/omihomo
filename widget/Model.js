@@ -504,6 +504,14 @@ function readDelays(data) {
   return out
 }
 
+function readProbeFailures(data) {
+  const failures = data && typeof data === "object" ? data.failures : null
+  const out = dict()
+  if (!failures || typeof failures !== "object") return out
+  for (const name of Object.keys(failures)) out[name] = text(failures[name])
+  return out
+}
+
 function readTraffic(data) {
   if (!data || typeof data !== "object") return null
   if (data.up === undefined && data.down === undefined) return null
@@ -513,8 +521,8 @@ function readTraffic(data) {
 // `egress.check` measures the route through the proxy: where traffic leaves
 // it, and the round trip.
 function readEgress(data) {
-  if (!data || typeof data !== "object") return { ip: "", ipv6: "", latency: 0 }
-  return { ip: text(data.ip), ipv6: text(data.ipv6), latency: Math.round(number(data.latency, 0)) }
+  if (!data || typeof data !== "object") return { ip: "", ipv6: "", latency: 0, failure: "" }
+  return { ip: text(data.ip), ipv6: text(data.ipv6), latency: Math.round(number(data.latency, 0)), failure: text(data.failure) }
 }
 
 function readConnections(data, nowMs) {
@@ -914,6 +922,7 @@ if (typeof module !== "undefined") {
     groupForConfig: groupForConfig,
     historyDelay: historyDelay,
     readDelays: readDelays,
+    readProbeFailures: readProbeFailures,
     currentResults: currentResults,
     readTraffic: readTraffic,
     readEgress: readEgress,

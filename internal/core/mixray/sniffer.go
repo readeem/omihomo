@@ -8,6 +8,8 @@ import (
 
 type sniffedProxy struct{ constant.Proxy }
 
+func (p sniffedProxy) ProxyForProbe() constant.Proxy { return p.Proxy }
+
 func (p sniffedProxy) DialContext(ctx context.Context, metadata *constant.Metadata) (constant.Conn, error) {
 	return p.Proxy.DialContext(ctx, sniffedDestination(metadata))
 }

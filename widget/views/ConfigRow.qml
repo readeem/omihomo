@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Ui
 import "../components"
 import "../Model.js" as Model
 
@@ -92,11 +93,19 @@ NavRow {
             ? configRow.theme.latencyFill(Model.delayHeat(configRow.delay, configRow.panel.delaySpan))
             : "transparent")
 
+        HoverHandler { id: failureHover; enabled: pill.failed }
+
+        PanelToolTip {
+          visible: failureHover.hovered && text !== ""
+          text: configRow.panel.service.configTestFailure(configRow.configName)
+          fontFamily: configRow.theme.fontFamily
+        }
+
         PanelText {
           id: pillText
           theme: configRow.theme
           anchors.centerIn: parent
-          text: pill.testing ? "···" : (pill.failed ? "timeout" : Model.formatDelay(configRow.delay))
+          text: pill.testing ? "···" : (pill.failed ? "failed" : Model.formatDelay(configRow.delay))
           color: pill.failed ? configRow.theme.surface : (configRow.delay > 0 ? configRow.theme.foreground : configRow.theme.faint)
 
           SequentialAnimation on opacity {

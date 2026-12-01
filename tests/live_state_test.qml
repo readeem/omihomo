@@ -54,6 +54,7 @@ ShellRoot {
       } },
     { name: "single failure", until: function() { return !svc.pingTestsRunning }, then: function() {
         t.check(svc.configTestState("Fail"), "failed", "a single failure is recorded")
+        t.check(svc.configTestFailure("Fail"), "IPv4: HTTP 502\nIPv6: EOF", "the row retains both failure reasons")
         svc.applyGroups({ groups: [{ name: "Proxy", type: "select", now: "Pass", selectable: true,
           members: [{ name: "Pass", delay: 40, alive: true }, { name: "Fail", delay: 50, alive: true }] }] })
         t.check(svc.configTestState("Fail"), "failed", "an older push cannot erase a failure")
@@ -90,6 +91,14 @@ ShellRoot {
         t.check(svc.egressIp, "203.0.113.7", "the egress check reports the exit address")
         t.check(svc.egressLatency, 42, "the egress check reports the round trip")
         svc.call("test.egress-latency", { latency: 47 }, function() { svc.refreshTrace() })
+      } },
+    { name: "failed egress", until: function() { return !svc.traceTesting && svc.egressLatency === 47 }, then: function() {
+        svc.call("test.egress-failure", {}, function() { svc.refreshTrace() })
+      } },
+    { name: "egress failure reasons", until: function() { return !svc.traceTesting && svc.traceFailed }, then: function() {
+        t.check(svc.traceFailure, "IPv4: TLS handshake failed\nIPv6: HTTP 404", "the header retains its failure reasons")
+        t.check(svc.configTestFailure("Pass"), "IPv4: EOF\nIPv6: HTTP 502", "the selected row retains its own trace failure")
+        svc.refreshTrace()
       } },
     { name: "updated egress", until: function() { return !svc.traceTesting && svc.egressLatency === 47 }, then: function() {
         svc.selectConfig("Proxy", "Fail")

@@ -81,8 +81,9 @@ type Envelope struct {
 
 // Error is a failed call or a refusal.
 type Error struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code       string `json:"code"`
+	Message    string `json:"message"`
+	HopFailure string `json:"hop_failure,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -404,7 +405,8 @@ type ProbeCancelArgs struct {
 // DelayResult maps each tested proxy to its delay in milliseconds; 0 is a
 // failed test.
 type DelayResult struct {
-	Delays map[string]int `json:"delays"`
+	Delays   map[string]int    `json:"delays"`
+	Failures map[string]string `json:"failures,omitempty"`
 }
 
 type ProcessStatus string
@@ -536,6 +538,7 @@ type Egress struct {
 	IPv6    string  `json:"ipv6,omitempty"`
 	Latency int     `json:"latency"` // milliseconds
 	Hop     *Egress `json:"hop,omitempty"`
+	Failure string  `json:"failure,omitempty"`
 }
 
 type PendingDownload struct {

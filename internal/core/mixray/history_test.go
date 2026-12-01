@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/miekg/dns"
 	"github.com/readeem/mixray/adapter/outbound"
 	"github.com/readeem/mixray/component/sniffer"
 	"github.com/readeem/mixray/constant"
@@ -122,13 +123,23 @@ func TestConnectionsReportHopAndExit(t *testing.T) {
 	release := make(chan struct{})
 	close(release)
 	upstream := socks5(t, make(chan struct{}, 1), release)
+	hop := connectProxy(t, map[string]string{"exit.example": "127.0.0.1"})
+	previous := defaultNameservers
+	defaultNameservers = []string{serveDoH(t, func(context.Context, dns.Question) net.IP { return nil })}
+	t.Cleanup(func() { defaultNameservers = previous })
 	cfg := testConfig()
 	cfg.ActiveExit = "Home"
-	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Home", Type: "socks5",
-		Options: map[string]any{"server": "127.0.0.1", "port": upstream.Addr().(*net.TCPAddr).Port, "dialer-proxy": "Proxy"}})
-	cfg.Profile.Groups[0].Members = []string{"Local"}
+	cfg.DNSDestination = "Local"
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies,
+		core.Proxy{Name: "Hop", Type: "http", Options: map[string]any{"server": "127.0.0.1", "port": hop.Listener.Addr().(*net.TCPAddr).Port}},
+		core.Proxy{Name: "Home", Type: "socks5", Options: map[string]any{"server": "exit.example", "port": upstream.Addr().(*net.TCPAddr).Port, "dialer-proxy": "Proxy"}})
+	cfg.Profile.Groups[0].Members = []string{"Hop"}
 	c := running(t, cfg)
-	conn, err := c.DialProxy(t.Context(), "GLOBAL", "192.0.2.1:80")
+	dial, err := c.PrepareProbe(t.Context(), "GLOBAL", "192.0.2.1:80")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := dial(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

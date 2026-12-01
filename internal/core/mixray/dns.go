@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/miekg/dns"
 	"github.com/readeem/mixray/adapter/outbound"
@@ -20,6 +21,7 @@ import (
 	"github.com/readeem/mixray/tunnel"
 
 	"github.com/readeem/omihomo/internal/core"
+	"github.com/readeem/omihomo/internal/httpcause"
 	"github.com/readeem/omihomo/internal/uplink"
 )
 
@@ -45,7 +47,13 @@ func (d *bootstrapDNS) ExchangeContext(ctx context.Context, query *dns.Msg) (*dn
 	if xray.IsBootstrapLookup(ctx) {
 		return d.provider.ExchangeContext(ctx, query)
 	}
-	answer, err := d.normal.ExchangeContext(xray.WithBootstrapLookup(ctx), query)
+	normal := xray.WithBootstrapLookup(ctx)
+	if ctx.Value(probeDNSLookup{}) != nil {
+		var cancel context.CancelFunc
+		normal, cancel = context.WithTimeout(normal, 2*time.Second)
+		defer cancel()
+	}
+	answer, err := d.normal.ExchangeContext(normal, query)
 	if err == nil || ctx.Err() != nil || !uplink.Recoverable(err) {
 		return answer, err
 	}
@@ -56,7 +64,9 @@ type questionClient interface {
 	ExchangeContext(context.Context, *dns.Msg) (*dns.Msg, error)
 }
 
-type bootstrapResolver struct{ client questionClient }
+type bootstrapResolver struct {
+	client questionClient
+}
 
 var _ resolver.Resolver = bootstrapResolver{}
 
@@ -73,26 +83,10 @@ func (r bootstrapResolver) lookup(ctx context.Context, host string, typ uint16) 
 	query := new(dns.Msg)
 	query.SetQuestion(dns.Fqdn(host), typ)
 	answer, err := r.ExchangeContext(ctx, query)
-	if err != nil {
+	if err = dnsResponseError(answer, err); err != nil {
 		return nil, err
 	}
-	var ips []netip.Addr
-	for _, rr := range answer.Answer {
-		switch rr := rr.(type) {
-		case *dns.A:
-			if typ == dns.TypeA {
-				if ip, ok := netip.AddrFromSlice(rr.A); ok {
-					ips = append(ips, ip.Unmap())
-				}
-			}
-		case *dns.AAAA:
-			if typ == dns.TypeAAAA {
-				if ip, ok := netip.AddrFromSlice(rr.AAAA); ok {
-					ips = append(ips, ip)
-				}
-			}
-		}
-	}
+	ips := extractIPs(answer, typ)
 	if len(ips) == 0 {
 		return nil, resolver.ErrIPNotFound
 	}
@@ -108,19 +102,10 @@ func (r bootstrapResolver) ResolveECH(ctx context.Context, host string) ([]byte,
 	query := new(dns.Msg)
 	query.SetQuestion(dns.Fqdn(host), dns.TypeHTTPS)
 	answer, err := r.ExchangeContext(ctx, query)
-	if err != nil {
+	if err = dnsResponseError(answer, err); err != nil {
 		return nil, err
 	}
-	for _, rr := range answer.Answer {
-		if resource, ok := rr.(*dns.HTTPS); ok {
-			for _, value := range resource.Value {
-				if config, ok := value.(*dns.SVCBECHConfig); ok {
-					return config.ECH, nil
-				}
-			}
-		}
-	}
-	return nil, errors.New("no ECH config found in DNS records")
+	return extractECH(answer)
 }
 func (r bootstrapResolver) ExchangeContext(ctx context.Context, query *dns.Msg) (*dns.Msg, error) {
 	if len(query.Question) != 1 {
@@ -157,8 +142,7 @@ func (d downloadDNS) ExchangeContext(ctx context.Context, query *dns.Msg) (*dns.
 	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: uplink.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	var failures []error
-	for _, endpoint := range defaultNameservers {
+	exchange := func(ctx context.Context, endpoint string) (*dns.Msg, error) {
 		request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(wire))
 		if err != nil {
 			return nil, err
@@ -166,28 +150,65 @@ func (d downloadDNS) ExchangeContext(ctx context.Context, query *dns.Msg) (*dns.
 		request.Header.Set("Content-Type", "application/dns-message")
 		response, err := client.Do(request)
 		if err != nil {
-			failures = append(failures, err)
-			continue
+			return nil, err
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			return nil, httpcause.StatusError{Code: response.StatusCode}
 		}
 		body, err := io.ReadAll(io.LimitReader(response.Body, 65536))
-		response.Body.Close()
-		if response.StatusCode != http.StatusOK {
-			err = fmt.Errorf("DNS server answered HTTP %d", response.StatusCode)
+		if err != nil {
+			return nil, err
 		}
-		if err == nil && len(body) >= 65536 {
-			err = errors.New("DNS response exceeds size limit")
+		if len(body) >= 65536 {
+			return nil, errors.New("DNS response exceeds size limit")
 		}
 		answer := new(dns.Msg)
-		if err == nil {
-			err = answer.Unpack(body)
+		if err := answer.Unpack(body); err != nil {
+			return nil, err
 		}
-		if err == nil && (answer.Id != query.Id || len(answer.Question) != 1 || answer.Question[0] != query.Question[0]) {
-			err = errors.New("DNS response does not match question")
+		if answer.Id != query.Id || len(answer.Question) != 1 || answer.Question[0] != query.Question[0] {
+			return nil, errors.New("DNS response does not match question")
 		}
-		if err == nil {
-			return answer, nil
+		return answer, nil
+	}
+	var failures []error
+	if ctx.Value(probeDNSLookup{}) == nil {
+		for _, endpoint := range defaultNameservers {
+			answer, err := exchange(ctx, endpoint)
+			if err == nil {
+				return answer, nil
+			}
+			failures = append(failures, err)
 		}
-		failures = append(failures, err)
+		return nil, errors.Join(failures...)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type outcome struct {
+		answer *dns.Msg
+		err    error
+	}
+	results := make(chan outcome, len(defaultNameservers))
+	for _, endpoint := range defaultNameservers {
+		go func() {
+			answer, err := exchange(ctx, endpoint)
+			results <- outcome{answer, err}
+		}()
+	}
+	var answer *dns.Msg
+	for range defaultNameservers {
+		result := <-results
+		if result.err != nil {
+			failures = append(failures, result.err)
+		} else if result.answer.Rcode == dns.RcodeSuccess {
+			return result.answer, nil
+		} else if answer == nil {
+			answer = result.answer
+		}
+	}
+	if answer != nil {
+		return answer, nil
 	}
 	return nil, errors.Join(failures...)
 }
@@ -253,4 +274,166 @@ func lookupIPs(ctx context.Context, host string, r resolver.Resolver) ([]netip.A
 		return nil, resolver.ErrIPNotFound
 	}
 	return nil, errors.Join(first, second)
+}
+
+type probeDNSLookup struct{}
+
+type probeDNSAnswer struct {
+	message *dns.Msg
+	err     error
+}
+
+type probeDNSAnswers map[dns.Question]probeDNSAnswer
+
+var _ resolver.Resolver = probeDNSAnswers(nil)
+
+func (answers probeDNSAnswers) hasHost(host string) bool {
+	_, ok := answers[dns.Question{Name: dns.Fqdn(strings.ToLower(host)), Qtype: dns.TypeA, Qclass: dns.ClassINET}]
+	return ok
+}
+
+func (answers probeDNSAnswers) LookupIP(ctx context.Context, host string) ([]netip.Addr, error) {
+	ipv4, first := answers.LookupIPv4(ctx, host)
+	ipv6, second := answers.LookupIPv6(ctx, host)
+	if len(ipv4)+len(ipv6) == 0 {
+		return nil, errors.Join(first, second)
+	}
+	return append(ipv4, ipv6...), nil
+}
+
+func (answers probeDNSAnswers) lookup(ctx context.Context, host string, typ uint16) ([]netip.Addr, error) {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if ip.Is4() == (typ == dns.TypeA) {
+			return []netip.Addr{ip.Unmap()}, nil
+		}
+		return nil, resolver.ErrIPNotFound
+	}
+	query := new(dns.Msg)
+	query.SetQuestion(dns.Fqdn(host), typ)
+	answer, err := answers.ExchangeContext(ctx, query)
+	if err = dnsResponseError(answer, err); err != nil {
+		return nil, err
+	}
+	ips := extractIPs(answer, typ)
+	if len(ips) == 0 {
+		family := "IPv4"
+		if typ == dns.TypeAAAA {
+			family = "IPv6"
+		}
+		return nil, httpcause.DNSFailure("returned no " + family + " address")
+	}
+	return ips, nil
+}
+
+func (answers probeDNSAnswers) LookupIPv4(ctx context.Context, host string) ([]netip.Addr, error) {
+	return answers.lookup(ctx, host, dns.TypeA)
+}
+
+func (answers probeDNSAnswers) LookupIPv6(ctx context.Context, host string) ([]netip.Addr, error) {
+	return answers.lookup(ctx, host, dns.TypeAAAA)
+}
+
+func (answers probeDNSAnswers) ResolveECH(ctx context.Context, host string) ([]byte, error) {
+	query := new(dns.Msg)
+	query.SetQuestion(dns.Fqdn(host), dns.TypeHTTPS)
+	answer, err := answers.ExchangeContext(ctx, query)
+	if err = dnsResponseError(answer, err); err != nil {
+		return nil, err
+	}
+	return extractECH(answer)
+}
+
+func (answers probeDNSAnswers) ExchangeContext(_ context.Context, query *dns.Msg) (*dns.Msg, error) {
+	if len(query.Question) != 1 {
+		return nil, errors.New("DNS needs one question")
+	}
+	question := query.Question[0]
+	question.Name = strings.ToLower(question.Name)
+	answer, ok := answers[question]
+	if !ok {
+		return nil, &net.DNSError{IsNotFound: true}
+	}
+	return answer.message, answer.err
+}
+
+func (probeDNSAnswers) Invalid() bool    { return true }
+func (probeDNSAnswers) ClearCache()      {}
+func (probeDNSAnswers) ResetConnection() {}
+
+func extractIPs(answer *dns.Msg, typ uint16) []netip.Addr {
+	var ips []netip.Addr
+	for _, rr := range answer.Answer {
+		switch rr := rr.(type) {
+		case *dns.A:
+			if typ == dns.TypeA {
+				if ip, ok := netip.AddrFromSlice(rr.A); ok {
+					ips = append(ips, ip.Unmap())
+				}
+			}
+		case *dns.AAAA:
+			if typ == dns.TypeAAAA {
+				if ip, ok := netip.AddrFromSlice(rr.AAAA); ok {
+					ips = append(ips, ip)
+				}
+			}
+		}
+	}
+	return ips
+}
+
+func extractECH(answer *dns.Msg) ([]byte, error) {
+	for _, rr := range answer.Answer {
+		if resource, ok := rr.(*dns.HTTPS); ok {
+			for _, value := range resource.Value {
+				if config, ok := value.(*dns.SVCBECHConfig); ok {
+					return config.ECH, nil
+				}
+			}
+		}
+	}
+	return nil, errors.New("no ECH config found in DNS records")
+}
+
+func dnsResponseError(answer *dns.Msg, err error) error {
+	if err != nil {
+		return err
+	}
+	if answer.Rcode != dns.RcodeSuccess {
+		return httpcause.DNSFailure(dns.RcodeToString[answer.Rcode])
+	}
+	return nil
+}
+
+func (answers probeDNSAnswers) prepareHost(ctx context.Context, r bootstrapResolver, host string) error {
+	type result struct {
+		question dns.Question
+		answer   probeDNSAnswer
+	}
+	results := make(chan result, 2)
+	for _, family := range []uint16{dns.TypeA, dns.TypeAAAA} {
+		query := new(dns.Msg)
+		query.SetQuestion(dns.Fqdn(strings.ToLower(host)), family)
+		go func() {
+			msg, err := r.ExchangeContext(ctx, query)
+			results <- result{query.Question[0], probeDNSAnswer{msg, err}}
+		}()
+	}
+	for range 2 {
+		result := <-results
+		answers[result.question] = result.answer
+	}
+	_, err := answers.LookupIP(ctx, host)
+	return err
+}
+
+func (answers probeDNSAnswers) prepareECH(ctx context.Context, r bootstrapResolver, host string) error {
+	question := dns.Question{Name: dns.Fqdn(strings.ToLower(host)), Qtype: dns.TypeHTTPS, Qclass: dns.ClassINET}
+	if _, ok := answers[question]; !ok {
+		query := new(dns.Msg)
+		query.SetQuestion(question.Name, dns.TypeHTTPS)
+		msg, err := r.ExchangeContext(ctx, query)
+		answers[question] = probeDNSAnswer{msg, err}
+	}
+	_, err := answers.ResolveECH(ctx, host)
+	return err
 }

@@ -21,6 +21,7 @@ import (
 
 	"github.com/readeem/omihomo/internal/core"
 	"github.com/readeem/omihomo/internal/core/connlog"
+	"github.com/readeem/omihomo/internal/httpcause"
 	"github.com/readeem/omihomo/internal/protocol"
 	"github.com/readeem/omihomo/internal/state"
 )
@@ -753,11 +754,11 @@ func (d *server) testDelay(ctx context.Context, args protocol.DelayArgs) (any, *
 			return nil, fail(protocol.CodeInvalid, "except requires a whole-group test")
 		}
 	}
-	delays, err := d.core.TestDelay(ctx, args.Group, args.Proxies, args.Except)
+	result, err := d.core.TestDelay(ctx, args.Group, args.Proxies, args.Except)
 	if err != nil {
 		return nil, coreError(err)
 	}
-	return protocol.DelayResult{Delays: delays}, nil
+	return result, nil
 }
 
 func (d *server) rules(ctx context.Context) (protocol.RuleList, *protocol.Error) {
@@ -819,13 +820,10 @@ func (d *server) egress(ctx context.Context, args protocol.EgressArgs) (any, *pr
 	if !d.running() {
 		return nil, fail(protocol.CodeNotRunning, "the proxy is not running")
 	}
-	dial := d.core.DialContext
+	proxy, hopProxy := "", ""
 	if args.Global {
-		dial = func(ctx context.Context, _, address string) (net.Conn, error) {
-			return d.core.DialProxy(ctx, "GLOBAL", address)
-		}
+		proxy = "GLOBAL"
 	}
-	var hopDial func(context.Context, string, string) (net.Conn, error)
 	if args.Group != "" || args.Proxy != "" {
 		if err := validName("group", args.Group); err != nil {
 			return nil, err
@@ -842,80 +840,75 @@ func (d *server) egress(ctx context.Context, args protocol.EgressArgs) (any, *pr
 		}) {
 			return nil, fail(protocol.CodeNotFound, "proxy %q in group %q is unavailable", args.Proxy, args.Group)
 		}
-		hopDial = func(ctx context.Context, _, address string) (net.Conn, error) {
-			return d.core.DialProxy(ctx, args.Proxy, address)
-		}
-		if !args.Global {
-			dial, hopDial = hopDial, nil
+		if args.Global {
+			hopProxy = args.Proxy
+		} else {
+			proxy = args.Proxy
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
-	var hop protocol.Egress
+	var hop, egress protocol.Egress
 	var wg sync.WaitGroup
-	if hopDial != nil {
-		wg.Go(func() { hop, _ = d.checkEgress(ctx, hopDial) })
+	if hopProxy != "" {
+		wg.Go(func() { hop = d.checkEgress(ctx, hopProxy) })
 	}
-	egress, err := d.checkEgress(ctx, dial)
+	egress = d.checkEgress(ctx, proxy)
 	wg.Wait()
-	if hop.IP != "" {
+	if err := ctx.Err(); err != nil {
+		return nil, coreError(err)
+	}
+	if hopProxy != "" {
 		egress.Hop = &hop
-	} else if err != nil {
-		return nil, fail(protocol.CodeCore, "egress check failed: %v", err)
+	}
+	if egress.IP == "" && hop.IP == "" {
+		return nil, &protocol.Error{Code: protocol.CodeCore, Message: egress.Failure, HopFailure: hop.Failure}
 	}
 	return egress, nil
 }
 
-func (d *server) checkEgress(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error)) (protocol.Egress, error) {
-	client := &http.Client{
-		Transport:     &http.Transport{DialContext: dial, DisableKeepAlives: true},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-
+func (d *server) checkEgress(ctx context.Context, proxy string) protocol.Egress {
 	var ipv4, ipv6 protocol.Egress
-	var err4, err6 error
 	var wg sync.WaitGroup
-	wg.Go(func() { ipv4, err4 = probeEgress(ctx, client, d.cfg.egressURL, true) })
+	wg.Go(func() { ipv4 = d.probeEgress(ctx, proxy, d.cfg.egressURL, true) })
 	if d.cfg.ipv6EgressURL != "" {
-		wg.Go(func() { ipv6, err6 = probeEgress(ctx, client, d.cfg.ipv6EgressURL, false) })
+		wg.Go(func() { ipv6 = d.probeEgress(ctx, proxy, d.cfg.ipv6EgressURL, false) })
 	}
 	wg.Wait()
-
 	switch {
-	case err4 == nil:
+	case ipv4.IP != "":
 		ipv4.IPv6 = ipv6.IP
-		return ipv4, nil
+		return ipv4
 	case ipv6.IP != "":
 		ipv6.IPv6 = ipv6.IP
-		return ipv6, nil
+		return ipv6
 	default:
-		return protocol.Egress{}, errors.Join(err4, err6)
+		failure := "IPv4: " + ipv4.Failure
+		if ipv6.Failure != "" {
+			failure += "\nIPv6: " + ipv6.Failure
+		}
+		return protocol.Egress{Failure: failure}
 	}
 }
 
-func probeEgress(ctx context.Context, client *http.Client, url string, ipv4 bool) (protocol.Egress, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return protocol.Egress{}, err
+func (d *server) probeEgress(ctx context.Context, proxy, url string, ipv4 bool) protocol.Egress {
+	var ip netip.Addr
+	latency, failure := core.ProbeHTTP(ctx, url, func(ctx context.Context, address string) (func(context.Context) (net.Conn, error), error) {
+		return d.core.PrepareProbe(ctx, proxy, address)
+	}, func(response *http.Response) error {
+		if response.StatusCode != http.StatusOK {
+			return httpcause.StatusError{Code: response.StatusCode}
+		}
+		var err error
+		ip, err = traceIP(io.LimitReader(response.Body, 64<<10))
+		if err == nil && ip.Is4() != ipv4 {
+			err = errors.New("the trace returned an address from the wrong family")
+		}
+		return err
+	})
+	if failure != "" {
+		return protocol.Egress{Failure: failure}
 	}
-	began := time.Now()
-	resp, err := client.Do(req)
-	if err != nil {
-		return protocol.Egress{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return protocol.Egress{}, errors.New(resp.Status)
-	}
-	ip, err := traceIP(io.LimitReader(resp.Body, 64<<10))
-	if err != nil {
-		return protocol.Egress{}, err
-	}
-	if ip.Is4() != ipv4 {
-		return protocol.Egress{}, fmt.Errorf("the trace returned an address from the wrong family")
-	}
-	return protocol.Egress{IP: ip.String(), Latency: max(1, int(time.Since(began).Milliseconds()))}, nil
+	return protocol.Egress{IP: ip.String(), Latency: latency}
 }
 
 func traceIP(r io.Reader) (netip.Addr, error) {
@@ -930,6 +923,9 @@ func traceIP(r io.Reader) (netip.Addr, error) {
 			return netip.Addr{}, errors.New("the trace has no valid address")
 		}
 		return addr.Unmap(), nil
+	}
+	if err := scanner.Err(); err != nil {
+		return netip.Addr{}, err
 	}
 	return netip.Addr{}, errors.New("the trace has no address")
 }

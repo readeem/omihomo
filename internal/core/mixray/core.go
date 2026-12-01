@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,16 +55,15 @@ var (
 )
 
 const (
-	drainTick         = 20 * time.Millisecond
-	delayTimeout      = 5 * time.Second
-	delayBatchTimeout = 30 * time.Second
-	// Probes in flight across all tests, including any still unwinding after timeout.
+	drainTick = 20 * time.Millisecond
+	// Configs in flight across all manual tests.
 	delayParallel = 16
 )
 
 // Core is core.Core over the mihomo engine hosted in this process.
 type Core struct {
 	downloadDNS resolver.Resolver
+	probeDNS    bootstrapResolver
 	uplink      uplink.Network
 	log         *slog.Logger
 	tap         *logTap
@@ -182,6 +180,7 @@ var afterRestoreStop = func() {}
 
 // run applies rt and commits it once everything it asks for came up.
 func (c *Core) run(rt *runtime) error {
+	c.cancelProbes()
 	stop := c.tap.watch()
 	// These bootstrap clients are installed before health checks can dial.
 	// Only this private adapter can discover or bind to uplink DNS.
@@ -194,8 +193,9 @@ func (c *Core) run(rt *runtime) error {
 	normalDNS := bootstrapResolver{client: downloadDNS{proxy: dnsProxy, magic: resolver.ProxyServerHostResolver}}
 	c.mu.Lock()
 	c.downloadDNS = normalDNS
+	c.probeDNS = newBootstrapResolver(normalDNS, resolver.ProxyServerHostResolver)
 	c.mu.Unlock()
-	resolver.ProxyServerHostResolver = newBootstrapResolver(normalDNS, resolver.ProxyServerHostResolver)
+	resolver.ProxyServerHostResolver = c.probeDNS
 	if err := started(rt.cfg, stop()); err != nil {
 		return err
 	}
@@ -243,12 +243,14 @@ func started(cfg core.Config, logged []string) error {
 }
 
 type runtime struct {
-	cfg     core.Config
-	parsed  *config.Config
-	rules   []protocol.Rule
-	groups  []string
-	members map[string]protocol.Proxy
-	hops    map[string]string
+	cfg          core.Config
+	parsed       *config.Config
+	rules        []protocol.Rule
+	groups       []string
+	members      map[string]protocol.Proxy
+	hops         map[string]string
+	probeContext context.Context
+	cancelProbes context.CancelFunc
 }
 
 func prepare(cfg core.Config) (*runtime, error) {
@@ -352,6 +354,7 @@ func parse(raw *config.RawConfig) (parsed *config.Config, err error) {
 
 func (c *Core) commit(rt *runtime) {
 	rt.parsed = nil
+	rt.probeContext, rt.cancelProbes = context.WithCancel(context.Background())
 	c.mu.Lock()
 	oldHistory := c.history
 	c.history = c.capture.Load()
@@ -390,6 +393,7 @@ func (c *Core) Stop(ctx context.Context) error {
 }
 
 func (c *Core) stop() {
+	c.cancelProbes()
 	c.mu.Lock()
 	c.running, c.current = false, &runtime{}
 	c.generation++
@@ -408,6 +412,14 @@ func (c *Core) stop() {
 	}
 	closeAll()
 	go c.drain(generation)
+}
+
+func (c *Core) cancelProbes() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running {
+		c.current.cancelProbes()
+	}
 }
 
 // drain closes the connections that open after a stop. mihomo dials
@@ -568,135 +580,6 @@ func (c *Core) Select(ctx context.Context, cfg core.Config, group, proxy string)
 	return nil
 }
 
-func (c *Core) TestDelay(ctx context.Context, group string, proxies []string, except string) (map[string]int, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	g, err := c.group(group)
-	if err != nil {
-		return nil, err
-	}
-	tested := g.Proxies()
-	if except != "" {
-		tested = slices.DeleteFunc(slices.Clone(tested), func(p constant.Proxy) bool { return p.Name() == except })
-	}
-	if len(proxies) != 0 {
-		members := make(map[string]constant.Proxy, len(tested))
-		for _, p := range tested {
-			members[p.Name()] = p
-		}
-		tested = make([]constant.Proxy, 0, len(proxies))
-		for _, name := range proxies {
-			p, ok := members[name]
-			if !ok {
-				return nil, fmt.Errorf("proxy %q in group %q: %w", name, group, core.ErrNotFound)
-			}
-			tested = append(tested, p)
-		}
-	}
-
-	waves := (len(tested) + delayParallel - 1) / delayParallel
-	batch, cancel := context.WithTimeout(ctx, min(delayBatchTimeout, time.Duration(waves+1)*delayTimeout))
-	defer cancel()
-	type measurement struct {
-		name  string
-		delay int
-	}
-	results := make(chan measurement, len(tested))
-	out := make(map[string]int, len(tested))
-	started := 0
-	ipv4URL, ipv6URL := delayURL, delayIPv6URL
-schedule:
-	for _, p := range tested {
-		select {
-		case <-batch.Done():
-			break schedule
-		case c.delaySlots <- struct{}{}:
-		}
-		if batch.Err() != nil {
-			<-c.delaySlots
-			break
-		}
-		started++
-		go func() {
-			defer func() { <-c.delaySlots }()
-			probe, cancel := context.WithTimeout(batch, delayTimeout)
-			defer cancel()
-			delay := probeDelay(probe, p, ipv4URL, ipv6URL)
-			if batch.Err() == nil || delay > 0 {
-				results <- measurement{p.Name(), delay}
-			}
-		}()
-	}
-
-	for range started {
-		select {
-		case result := <-results:
-			out[result.name] = result.delay
-		case <-batch.Done():
-			for len(results) != 0 {
-				result := <-results
-				out[result.name] = result.delay
-			}
-			return out, ctx.Err()
-		}
-	}
-	return out, ctx.Err()
-}
-
-func probeDelay(ctx context.Context, proxy constant.Proxy, ipv4URL, ipv6URL string) int {
-	// Leave time for an IPv6-only exit when the IPv4 dial times out.
-	ipv4, cancel := context.WithTimeout(ctx, delayTimeout/2)
-	delay := measureDelay(ipv4, proxy, ipv4URL)
-	cancel()
-	if delay == 0 && ctx.Err() == nil {
-		delay = measureDelay(ctx, proxy, ipv6URL)
-	}
-	return delay
-}
-
-func measureDelay(ctx context.Context, proxy constant.Proxy, url string) int {
-	if ctx.Err() != nil {
-		return 0
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return 0
-	}
-	port := req.URL.Port()
-	if port == "" {
-		port = "443"
-	}
-	metadata := &constant.Metadata{NetWork: constant.TCP, Type: constant.INNER}
-	if err := metadata.SetRemoteAddress(net.JoinHostPort(req.URL.Hostname(), port)); err != nil {
-		return 0
-	}
-	began := time.Now()
-	// URLTest writes to mihomo's health history even when canceled. Open the
-	// connection directly so a manual check cannot change automatic routing.
-	conn, err := proxy.DialContext(ctx, metadata)
-	if err != nil {
-		return 0
-	}
-	defer conn.Close()
-	client := &http.Client{
-		Transport: &http.Transport{
-			DialContext:       func(context.Context, string, string) (net.Conn, error) { return conn, nil },
-			DisableKeepAlives: true,
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return 0
-	}
-	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return 0
-	}
-	return max(1, int(time.Since(began).Milliseconds()))
-}
-
 func (c *Core) Rules(ctx context.Context) ([]protocol.Rule, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -810,24 +693,16 @@ func (c *Core) Traffic(ctx context.Context) (protocol.Traffic, error) {
 func (c *Core) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	switch network {
 	case "tcp", "tcp4", "tcp6":
-		return c.dial(ctx, "", address)
 	default:
 		return nil, fmt.Errorf("dial %s: only TCP goes through the core", network)
 	}
-}
-
-func (c *Core) DialProxy(ctx context.Context, proxy, address string) (net.Conn, error) {
-	return c.dial(ctx, proxy, address)
-}
-
-func (c *Core) dial(ctx context.Context, proxy, address string) (net.Conn, error) {
 	if _, _, err := c.state(); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	conn, err := inner.HandleTcp(tunnel.Tunnel, address, proxy)
+	conn, err := inner.HandleTcp(tunnel.Tunnel, address, "")
 	if err != nil {
 		return nil, fmt.Errorf("dial %s through the core: %w", address, err)
 	}

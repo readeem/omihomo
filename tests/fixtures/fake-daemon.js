@@ -187,18 +187,26 @@ const ops = {
       return { result: { delays: {} } }
     }
     const result = {}
+    const failures = {}
     // A config named Fail* never answers; the rest take 91 ms.
     for (const name of names) {
       delays[name] = status.active_exit && name === proxy.now ? 93 : name.startsWith("Fail") ? 0 : 91
       result[name] = delays[name]
+      if (!result[name]) failures[name] = "IPv4: HTTP 502\nIPv6: EOF"
     }
     push("groups", groups())
-    return { result: { delays: result } }
+    return { result: { delays: result, failures } }
   }),
   "test.egress-latency": (client, a) => { egressLatency = a.latency; return { result: {} } },
+  "test.egress-failure": () => { egressLatency = 0; return { result: {} } },
   "egress.check": (client, a) => later(() => {
     if (!running()) return failure("not_running", "the proxy is not running")
     if (a.group !== proxy.name || a.proxy !== proxy.now) return failure("not_found", "not the selected config")
+    if (egressLatency === 0) {
+      egressLatency = 47
+      const failure = "IPv4: TLS handshake failed\nIPv6: HTTP 404"
+      return { error: { code: "core_failed", message: failure, hop_failure: "IPv4: EOF\nIPv6: HTTP 502" } }
+    }
     const hop = { ip: "203.0.113.7", ipv6: "2001:db8:1234:abcd:5678:ef01:2345:6789", latency: egressLatency }
     if (!a.global) return { result: hop }
     if (status.active_exit) return { result: { ip: "203.0.113.8", latency: egressLatency + 30, hop } }

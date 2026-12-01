@@ -223,13 +223,15 @@ const ops = {
     const group = findGroup(args.group)
     if (!group) return fail("not_found", `no group ${args.group}`)
     const result = {}
+    const failures = {}
     for (const member of group.members) {
       if (member.name === args.except || args.proxies && !args.proxies.includes(member.name)) continue
       member.delay = result[member.name] = delays[member.name] || 0
       member.alive = member.delay > 0
+      if (!member.alive) failures[member.name] = "IPv4: HTTP 502\nIPv6: EOF"
     }
     push("groups")
-    return { result: { delays: result } }
+    return { result: { delays: result, failures } }
   }),
   "connections.history": args => ({ result: args.since === undefined && (!args.before || (args.cleared_at || 0) === logClearedAt) ? connectionHistory()
     : { ...connectionHistory(), reset: true, rows: [] } }),

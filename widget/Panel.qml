@@ -235,6 +235,7 @@ Panel {
   readonly property string egressTooltip: {
     const lines = []
     if (!omihomo.traceTesting) {
+      if (omihomo.traceFailure !== "") lines.push(omihomo.traceFailure)
       if (omihomo.egressIpv6 !== "") lines.push("IPv6 " + omihomo.egressIpv6)
       if (omihomo.activeExit !== "" && omihomo.hopTrace.ip !== "") {
         const hop = omihomo.hopTrace

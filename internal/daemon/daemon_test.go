@@ -371,7 +371,7 @@ func TestGroups(t *testing.T) {
 	}
 
 	delays := call[protocol.DelayResult](t, c, protocol.OpDelayTest, protocol.DelayArgs{Group: "Auto"})
-	if len(delays.Delays) != 3 || delays.Delays["Tokyo"] != 120 || delays.Delays["Frankfurt"] != 0 {
+	if len(delays.Delays) != 3 || delays.Delays["Tokyo"] != 120 || delays.Delays["Frankfurt"] != 0 || delays.Failures["Frankfurt"] != "IPv4: EOF\nIPv6: HTTP 502" {
 		t.Fatalf("delays = %+v", delays)
 	}
 	one := call[protocol.DelayResult](t, c, protocol.OpDelayTest, protocol.DelayArgs{Group: "Proxy", Proxies: []string{"DIRECT"}})
@@ -386,13 +386,35 @@ func TestGroups(t *testing.T) {
 
 type stalledDelayCore struct {
 	*fakecore.Core
-	started chan struct{}
+	started  chan struct{}
+	finished chan struct{}
 }
 
-func (c stalledDelayCore) TestDelay(ctx context.Context, group string, proxies []string, except string) (map[string]int, error) {
+func (c stalledDelayCore) TestDelay(ctx context.Context, group string, proxies []string, except string) (protocol.DelayResult, error) {
 	close(c.started)
 	<-ctx.Done()
-	return nil, ctx.Err()
+	if c.finished != nil {
+		close(c.finished)
+	}
+	return protocol.DelayResult{}, ctx.Err()
+}
+
+func TestDisconnectCancelsAnActiveDelayBatch(t *testing.T) {
+	engine := stalledDelayCore{Core: fakecore.New(), started: make(chan struct{}), finished: make(chan struct{})}
+	h := serveCore(t, os.Getuid(), engine)
+	conn, _ := raw(t, h)
+	fmt.Fprintln(conn, `{"id":1,"op":"delay.test","args":{"group":"Proxy"}}`)
+	select {
+	case <-engine.started:
+	case <-time.After(time.Second):
+		t.Fatal("delay batch did not start")
+	}
+	conn.Close()
+	select {
+	case <-engine.finished:
+	case <-time.After(time.Second):
+		t.Fatal("delay batch survived its client")
+	}
 }
 
 func TestCancelDelayLeavesControlAvailable(t *testing.T) {
@@ -546,11 +568,13 @@ type egressCore struct {
 	routes map[string]string
 }
 
-func (c *egressCore) DialProxy(ctx context.Context, proxy, _ string) (net.Conn, error) {
-	if address, ok := c.routes[proxy]; ok {
-		return (&net.Dialer{}).DialContext(ctx, "tcp", address)
-	}
-	return nil, core.ErrNotFound
+func (c *egressCore) PrepareProbe(_ context.Context, proxy, _ string) (func(context.Context) (net.Conn, error), error) {
+	return func(ctx context.Context) (net.Conn, error) {
+		if address, ok := c.routes[proxy]; ok {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", address)
+		}
+		return nil, core.ErrNotFound
+	}, nil
 }
 
 func TestGlobalEgressKeepsTheHopMeasurementIndependent(t *testing.T) {
@@ -575,7 +599,7 @@ func TestGlobalEgressKeepsTheHopMeasurementIndependent(t *testing.T) {
 	}
 	exit.Close()
 	got = call[protocol.Egress](t, c, protocol.OpEgress, args)
-	if got.IP != "" || got.Hop == nil || got.Hop.IP != "203.0.113.7" {
+	if got.IP != "" || got.Failure != "IPv4: connection refused" || got.Hop == nil || got.Hop.IP != "203.0.113.7" {
 		t.Fatalf("egress with failed exit = %+v, hop = %+v", got, got.Hop)
 	}
 }

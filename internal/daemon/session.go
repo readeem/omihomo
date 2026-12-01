@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/readeem/omihomo/internal/protocol"
 )
 
@@ -45,6 +47,13 @@ func (s *session) close() {
 	})
 }
 
+func (s *session) cancelProbes() {
+	s.probes.Range(func(_, cancel any) bool {
+		cancel.(context.CancelFunc)()
+		return true
+	})
+}
+
 func (s *session) wants(stream string) bool { return s.streams[stream] }
 
 func (s *session) send(v any) {
@@ -78,6 +87,7 @@ func (s *session) serve(ctx context.Context) {
 		case <-ctx.Done():
 			s.close()
 		case <-s.done:
+			s.cancelProbes()
 		}
 	}()
 	drain := make(chan struct{})
@@ -87,6 +97,9 @@ func (s *session) serve(ctx context.Context) {
 		s.write(drain)
 	}()
 	defer func() {
+		if peerDisconnected(s.conn) {
+			s.cancelProbes()
+		}
 		s.calls.Wait()
 		close(drain)
 		<-written
@@ -145,6 +158,24 @@ func (s *session) serve(ctx context.Context) {
 			s.reply(req.ID, result, perr)
 		})
 	}
+}
+
+func peerDisconnected(conn net.Conn) bool {
+	peer, ok := conn.(*net.UnixConn)
+	if !ok {
+		return true
+	}
+	socket, err := peer.SyscallConn()
+	if err != nil {
+		return true
+	}
+	closed := false
+	err = socket.Control(func(fd uintptr) {
+		poll := []unix.PollFd{{Fd: int32(fd)}}
+		_, err := unix.Poll(poll, 0)
+		closed = err == nil && poll[0].Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) != 0
+	})
+	return err != nil || closed
 }
 
 // recoverID is the id of a request that failed to decode, so its caller

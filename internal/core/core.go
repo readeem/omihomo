@@ -203,8 +203,8 @@ type Core interface {
 	Groups(ctx context.Context, cfg Config) ([]protocol.Group, error)
 	Select(ctx context.Context, cfg Config, group, proxy string) error
 	// TestDelay tests proxies of group, or all members other than except when
-	// proxies is empty. It returns completed probes in milliseconds, 0 for a failure.
-	TestDelay(ctx context.Context, group string, proxies []string, except string) (map[string]int, error)
+	// proxies is empty. It returns the latency or failure for every completed probe.
+	TestDelay(ctx context.Context, group string, proxies []string, except string) (protocol.DelayResult, error)
 
 	Rules(ctx context.Context) ([]protocol.Rule, error)
 
@@ -225,8 +225,9 @@ type Core interface {
 	// local application had made it through the proxy.
 	DialContext(ctx context.Context, network, address string) (net.Conn, error)
 
-	// DialProxy opens a TCP connection through a named proxy or group.
-	DialProxy(ctx context.Context, proxy, address string) (net.Conn, error)
+	// PrepareProbe resolves the route's server names before returning a single-use TCP dial.
+	// The caller owns the preparation context through the end of the request.
+	PrepareProbe(ctx context.Context, proxy, address string) (func(context.Context) (net.Conn, error), error)
 
 	// DialDownload uses configured DNS and the primary exit, with synchronous failure reporting.
 	DialDownload(ctx context.Context, network, address string) (net.Conn, error)
@@ -249,8 +250,8 @@ type Core interface {
 	InstallGeodata(f GeodataFile, path string, p Profile) error
 }
 
-// Literal destinations keep the proxy from choosing the address family via DNS.
 const (
+	// Literal destinations keep the proxy from choosing the address family via DNS.
 	TraceIPv4URL = "https://1.1.1.1/cdn-cgi/trace"
 	TraceIPv6URL = "https://[2606:4700:4700::1111]/cdn-cgi/trace"
 )

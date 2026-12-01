@@ -29,6 +29,7 @@ import (
 
 	"github.com/readeem/omihomo/internal/core"
 	"github.com/readeem/omihomo/internal/fetch"
+	"github.com/readeem/omihomo/internal/httpcause"
 	"github.com/readeem/omihomo/internal/protocol"
 	"github.com/readeem/omihomo/internal/testdns"
 	"github.com/readeem/omihomo/internal/uplink"
@@ -347,7 +348,7 @@ func TestRulesCarryTheirSources(t *testing.T) {
 
 func TestDelay(t *testing.T) {
 	var rejectIPv4 atomic.Bool
-	var ipv6Requests atomic.Int32
+	var rejectIPv6 atomic.Bool
 	ipv4 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Redirect(w, r, "/trace", http.StatusFound)
@@ -365,7 +366,10 @@ func TestDelay(t *testing.T) {
 			http.Redirect(w, r, "/trace", http.StatusFound)
 			return
 		}
-		ipv6Requests.Add(1)
+		if rejectIPv6.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer ipv6.Close()
@@ -382,7 +386,7 @@ func TestDelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delays["Local"] <= 0 || delays["Dead"] != 0 || len(delays) != 3 {
+	if delays.Delays["Local"] <= 0 || delays.Delays["Dead"] != 0 || len(delays.Delays) != 3 {
 		t.Errorf("delays = %v, want Local measured, Dead failed, every member tested", delays)
 	}
 	groups, err := c.Groups(t.Context(), core.Config{})
@@ -392,20 +396,35 @@ func TestDelay(t *testing.T) {
 	if !slices.Equal(before[0].Members, groups[0].Members) {
 		t.Errorf("manual tests changed the core's health history: %v -> %v", before[0].Members, groups[0].Members)
 	}
-	beforeIPv6 := ipv6Requests.Load()
-	if delays, err := c.TestDelay(t.Context(), "Proxy", []string{"Local"}, ""); err != nil || delays["Local"] <= 0 || len(delays) != 1 {
+	rejectIPv6.Store(true)
+	if delays, err := c.TestDelay(t.Context(), "Proxy", []string{"Local"}, ""); err != nil || delays.Delays["Local"] <= 0 || len(delays.Delays) != 1 {
 		t.Errorf("one proxy = %v, %v", delays, err)
 	}
-	if ipv6Requests.Load() != beforeIPv6 {
-		t.Error("a successful IPv4 test also probed IPv6")
-	}
 	rejectIPv4.Store(true)
-	if delays, err := c.TestDelay(t.Context(), "Proxy", []string{"Local"}, ""); err != nil || delays["Local"] <= 0 {
+	if result, err := c.TestDelay(t.Context(), "Proxy", []string{"Local"}, ""); err != nil || result.Failures["Local"] != "IPv4: HTTP 503\nIPv6: HTTP 502" {
+		t.Fatalf("both families failed: %+v, %v", result, err)
+	}
+	rejectIPv6.Store(false)
+	if delays, err := c.TestDelay(t.Context(), "Proxy", []string{"Local"}, ""); err != nil || delays.Delays["Local"] <= 0 {
 		t.Errorf("IPv6 fallback = %v, %v", delays, err)
 	}
-	if ipv6Requests.Load() != beforeIPv6+1 {
-		t.Error("the IPv6 fallback did not reach its endpoint once")
+	eof := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		conn.Close()
+	}))
+	defer eof.Close()
+	tls := httptest.NewTLSServer(http.NotFoundHandler())
+	defer tls.Close()
+	delayURL, delayIPv6URL = eof.URL, tls.URL
+	if result, err := c.TestDelay(t.Context(), "Proxy", []string{"Local"}, ""); err != nil ||
+		result.Failures["Local"] != "IPv4: EOF\nIPv6: TLS handshake failed: certificate verification failed" {
+		t.Fatalf("HTTP transport failures: %+v, %v", result, err)
 	}
+
 	if _, err := c.TestDelay(t.Context(), "Proxy", []string{"Nowhere"}, ""); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("unknown proxy = %v, want ErrNotFound", err)
 	}
@@ -419,12 +438,18 @@ func TestDelay(t *testing.T) {
 	}
 }
 
-func TestQueuedConfigsGetTimeForIPv6Fallback(t *testing.T) {
+func TestQueuedConfigsProbeBothFamiliesConcurrently(t *testing.T) {
+	ipv6Started := make(chan struct{})
+	var once sync.Once
 	ipv4 := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		<-r.Context().Done()
+		select {
+		case <-ipv6Started:
+		case <-r.Context().Done():
+		}
 	}))
 	defer ipv4.Close()
 	ipv6 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		once.Do(func() { close(ipv6Started) })
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer ipv6.Close()
@@ -441,13 +466,326 @@ func TestQueuedConfigsGetTimeForIPv6Fallback(t *testing.T) {
 		group.Members = append(group.Members, name)
 	}
 	c := running(t, cfg)
-	delays, err := c.TestDelay(t.Context(), group.Name, nil, "")
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	delays, err := c.TestDelay(ctx, group.Name, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range group.Members {
-		if delays[name] <= 0 {
+		if delays.Delays[name] <= 0 {
 			t.Errorf("%s never got a successful IPv6 probe", name)
+		}
+	}
+}
+
+func TestBothUnresponsiveFamiliesGetFiveSeconds(t *testing.T) {
+	started := make(chan struct{}, 2)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer slow.Close()
+	old4, old6 := delayURL, delayIPv6URL
+	delayURL, delayIPv6URL = slow.URL, slow.URL
+	defer func() { delayURL, delayIPv6URL = old4, old6 }()
+	c := running(t, testConfig())
+	ctx, stop := context.WithTimeout(t.Context(), 8*time.Second)
+	defer stop()
+	start := time.Now()
+	result, err := c.TestDelay(ctx, "Proxy", []string{"Local"}, "")
+	if err != nil || result.Failures["Local"] != "IPv4: deadline exceeded\nIPv6: deadline exceeded" {
+		t.Fatalf("timed probe = %+v, %v", result, err)
+	}
+	if elapsed := time.Since(start); elapsed < core.ProbeTimeout || len(started) != 2 {
+		t.Fatalf("probe ran for %s and started %d requests", elapsed, len(started))
+	}
+}
+
+func TestProbesResolveHostnameWhenProxiedDNSStalls(t *testing.T) {
+	var providerCalls, proxiedCalls atomic.Int32
+	uplinkDNS := testdns.Serve(t, "127.0.0.1:0", "127.0.0.1")
+	previousNetwork, previousNameservers := shared.uplink, defaultNameservers
+	shared.uplink = uplink.Network{Discover: func(context.Context) ([]uplink.Link, error) {
+		providerCalls.Add(1)
+		return []uplink.Link{{Name: "lo", Addresses: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}, DNS: []netip.AddrPort{uplinkDNS}}}, nil
+	}}
+	t.Cleanup(func() { shared.uplink, defaultNameservers = previousNetwork, previousNameservers })
+
+	stalled := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		proxiedCalls.Add(1)
+		<-r.Context().Done()
+	}))
+	defer stalled.Close()
+	defaultNameservers = []string{stalled.URL}
+	forward := connectProxy(t, nil)
+	port := forward.Listener.Addr().(*net.TCPAddr).Port
+	trace := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if providerCalls.Load() == 0 {
+			t.Error("the probe reached its endpoint before uplink DNS")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer trace.Close()
+	old4, old6 := delayURL, delayIPv6URL
+	delayURL, delayIPv6URL = trace.URL, trace.URL
+	defer func() { delayURL, delayIPv6URL = old4, old6 }()
+
+	cfg := testConfig()
+	cfg.DNSDestination = "Local"
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Hostname", Type: "http", Options: map[string]any{"server": "proxy.example", "port": port}})
+	cfg.Profile.Groups[0].Members = []string{"Hostname"}
+	cfg.OmihomoRulesDisabled = true
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Routed", Type: "http", Options: map[string]any{"server": "routed.example", "port": port}})
+	cfg.Profile.Rules = []core.Rule{{Type: "MATCH", Target: "Routed"}}
+	c := running(t, cfg)
+	result, err := c.TestDelay(t.Context(), "Proxy", nil, "")
+	if err != nil || result.Delays["Hostname"] <= 0 {
+		t.Fatalf("delay after DNS fallback = %+v, %v", result, err)
+	}
+
+	before := proxiedCalls.Load()
+	_, failure := core.ProbeHTTP(t.Context(), trace.URL, func(ctx context.Context, address string) (func(context.Context) (net.Conn, error), error) {
+		return c.PrepareProbe(ctx, "", address)
+	}, func(response *http.Response) error {
+		if response.StatusCode != http.StatusNoContent {
+			return httpcause.StatusError{Code: response.StatusCode}
+		}
+		return nil
+	})
+	if failure != "" || proxiedCalls.Load() <= before {
+		t.Fatalf("rule-selected probe did not use DNS fallback: %q", failure)
+	}
+}
+
+func TestPreparedProbeUsesHostnameAnswersInColdGRPCDial(t *testing.T) {
+	for _, engine := range []protocol.CoreName{protocol.CoreMihomo, protocol.CoreXray} {
+		t.Run(string(engine), func(t *testing.T) { checkPreparedGRPCDial(t, engine) })
+	}
+}
+
+func serveDoH(t *testing.T, address func(context.Context, dns.Question) net.IP) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if r.Method == http.MethodGet {
+			body, err = base64.RawURLEncoding.DecodeString(r.URL.Query().Get("dns"))
+		}
+		query := new(dns.Msg)
+		if err = errors.Join(err, query.Unpack(body)); err != nil {
+			t.Error(err)
+			return
+		}
+		answer := new(dns.Msg).SetReply(query)
+		q := query.Question[0]
+		if ip := address(r.Context(), q); q.Qtype == dns.TypeA && ip != nil {
+			answer.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: q.Name, Rrtype: q.Qtype, Class: q.Qclass, Ttl: 60}, A: ip}}
+		}
+		wire, _ := answer.Pack()
+		w.Header().Set("Content-Type", "application/dns-message")
+		w.Write(wire)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + "/dns-query"
+}
+
+func checkPreparedGRPCDial(t *testing.T, engine protocol.CoreName) {
+	t.Helper()
+	var queries atomic.Int32
+	var ordinary atomic.Bool
+	started := make(chan struct{})
+	var first sync.Once
+	stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ordinary.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		io.Copy(io.Discard, r.Body)
+		first.Do(func() { close(started) })
+		<-r.Context().Done()
+	}))
+	defer stalled.Close()
+	doh := serveDoH(t, func(ctx context.Context, _ dns.Question) net.IP {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			return nil
+		}
+		queries.Add(1)
+		if ordinary.Load() {
+			return net.IPv4(192, 0, 2, 1)
+		}
+		return net.IPv4(127, 0, 0, 1)
+	})
+	previous := defaultNameservers
+	defaultNameservers = []string{stalled.URL, doh}
+	t.Cleanup(func() { defaultNameservers = previous })
+
+	arrived := make(chan struct{}, 1)
+	grpc := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor == 2 && strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {
+			select {
+			case arrived <- struct{}{}:
+			default:
+			}
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	grpc.EnableHTTP2 = true
+	grpc.StartTLS()
+	defer grpc.Close()
+
+	cfg := testConfig()
+	cfg.Core = engine
+	cfg.DNSDestination = "Local"
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "gRPC", Type: "vless", Options: map[string]any{
+		"server": "grpc.example", "port": grpc.Listener.Addr().(*net.TCPAddr).Port, "network": "grpc",
+		"uuid": "00000000-0000-4000-8000-000000000001", "tls": true, "skip-cert-verify": true,
+	}})
+	c := running(t, cfg)
+	prepare, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dial, err := c.PrepareProbe(prepare, "gRPC", "192.0.2.1:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := queries.Load()
+	if before != 2 {
+		t.Fatalf("preparation sent %d DNS queries, want A and AAAA", before)
+	}
+	ordinary.Store(true)
+	ips, err := resolver.LookupIPv4WithResolver(t.Context(), "grpc.example", resolver.ProxyServerHostResolver)
+	if err != nil || len(ips) != 1 || ips[0] != netip.MustParseAddr("192.0.2.1") {
+		t.Fatalf("ordinary DNS used the prepared probe answer: %v, %v", ips, err)
+	}
+	before = queries.Load()
+	ping, stop := context.WithTimeout(t.Context(), core.ProbeTimeout)
+	defer stop()
+	conn, err := dial(ping)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(time.Second))
+	_, _ = conn.Write([]byte("GET / HTTP/1.0\r\n\r\n"))
+	select {
+	case <-arrived:
+	case <-ping.Done():
+		t.Fatal("the cold gRPC transport never reached the proxy")
+	}
+	if after := queries.Load(); after != before {
+		t.Fatalf("the timed request repeated DNS: %d queries before, %d after", before, after)
+	}
+}
+
+func TestPreparedProbeCannotDialAfterStop(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	cfg := testConfig()
+	c := running(t, cfg)
+	var probes []func(context.Context) (net.Conn, error)
+	for range 2 {
+		dial, err := c.PrepareProbe(t.Context(), "Local", server.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		probes = append(probes, dial)
+	}
+	if err := c.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	check := func(dial func(context.Context) (net.Conn, error)) {
+		t.Helper()
+		conn, err := dial(t.Context())
+		if conn != nil {
+			conn.Close()
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("dial from the stopped core returned %v, want cancellation", err)
+		}
+	}
+	check(probes[0])
+	if err := c.Apply(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	check(probes[1])
+}
+
+func TestStopCancelsAnInFlightDelayBatch(t *testing.T) {
+	started := make(chan struct{})
+	var first sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		first.Do(func() { close(started) })
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	old4, old6 := delayURL, delayIPv6URL
+	delayURL, delayIPv6URL = server.URL, server.URL
+	t.Cleanup(func() { delayURL, delayIPv6URL = old4, old6 })
+	c := running(t, testConfig())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	finished := make(chan error, 1)
+	go func() {
+		_, err := c.TestDelay(ctx, "Proxy", []string{"Local"}, "")
+		finished <- err
+	}()
+	deadline, stop := context.WithTimeout(t.Context(), 2*time.Second)
+	defer stop()
+	select {
+	case <-started:
+	case <-deadline.Done():
+		t.Fatal("delay probe did not reach the endpoint")
+	}
+	if err := c.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-finished:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("delay test returned %v, want cancellation", err)
+		}
+	case <-deadline.Done():
+		t.Fatal("delay batch survived stop")
+	}
+}
+
+func TestPreparedProbeDialsItsSelectedRoundRobinMember(t *testing.T) {
+	previous := defaultNameservers
+	defaultNameservers = []string{serveDoH(t, func(context.Context, dns.Question) net.IP { return net.IPv4(127, 0, 0, 1) })}
+	t.Cleanup(func() { defaultNameservers = previous })
+	cfg := testConfig()
+	cfg.DNSDestination = "Local"
+	for i, status := range []int{http.StatusProxyAuthRequired, http.StatusBadGateway} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		t.Cleanup(srv.Close)
+		cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: fmt.Sprintf("Node %d", i), Type: "http", Options: map[string]any{
+			"server": fmt.Sprintf("proxy-%d.example", i), "port": srv.Listener.Addr().(*net.TCPAddr).Port,
+		}})
+	}
+	cfg.Profile.Groups = append(cfg.Profile.Groups, core.Group{Name: "Rotate", Type: "load-balance", Members: []string{"Node 0", "Node 1"}, Options: map[string]any{"strategy": "round-robin"}})
+	c := running(t, cfg)
+	first, err := c.PrepareProbe(t.Context(), "Rotate", "192.0.2.1:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := c.PrepareProbe(t.Context(), "Rotate", "192.0.2.1:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		dial func(context.Context) (net.Conn, error)
+		want string
+	}{{second, "HTTP 502"}, {first, "HTTP 407: proxy authentication required"}} {
+		ctx, cancel := context.WithTimeout(t.Context(), core.ProbeTimeout)
+		conn, err := tc.dial(ctx)
+		cancel()
+		if conn != nil {
+			conn.Close()
+		}
+		if err == nil || httpcause.ProbeFailure(err, "unknown failure") != tc.want {
+			t.Fatalf("selected member's dial got %v, want %s", err, tc.want)
 		}
 	}
 }
@@ -947,38 +1285,11 @@ func TestDNSDestination(t *testing.T) {
 		return []uplink.Link{{Name: "lo", Addresses: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}, DNS: []netip.AddrPort{provider}}}, nil
 	}}
 	t.Cleanup(func() { shared.uplink = previousNetwork })
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		if r.Method == http.MethodGet {
-			body, err = base64.RawURLEncoding.DecodeString(r.URL.Query().Get("dns"))
-		}
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		var question dns.Msg
-		if err := question.Unpack(body); err != nil {
-			t.Error(err)
-			return
-		}
-		requests.Add(1)
-		answer := new(dns.Msg)
-		answer.SetReply(&question)
-		answer.Answer = []dns.RR{&dns.A{
-			Hdr: dns.RR_Header{Name: question.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
-			A:   net.ParseIP("192.0.2.1"),
-		}}
-		wire, err := answer.Pack()
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		w.Header().Set("Content-Type", "application/dns-message")
-		w.Write(wire)
-	}))
-	defer server.Close()
 	previous := defaultNameservers
-	defaultNameservers = []string{server.URL + "/dns-query"}
+	defaultNameservers = []string{serveDoH(t, func(context.Context, dns.Question) net.IP {
+		requests.Add(1)
+		return net.IPv4(192, 0, 2, 1)
+	})}
 	t.Cleanup(func() { defaultNameservers = previous })
 
 	cfg := testConfig()
@@ -1104,33 +1415,14 @@ func TestDownloadsBootstrapAHostnameProxyWithoutResolverRecursion(t *testing.T) 
 	t.Cleanup(func() { shared.uplink, defaultNameservers = previousNetwork, previousNameservers })
 	var configuredQueries atomic.Int32
 	var privateAnswer atomic.Bool
-	doh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if r.Method == http.MethodGet {
-			body, _ = base64.RawURLEncoding.DecodeString(r.URL.Query().Get("dns"))
-		}
-		var query dns.Msg
-		if err := query.Unpack(body); err != nil {
-			t.Error(err)
-			return
-		}
+	defaultNameservers = []string{serveDoH(t, func(_ context.Context, query dns.Question) net.IP {
 		configuredQueries.Add(1)
-		reply := new(dns.Msg)
-		reply.SetReply(&query)
-		if query.Question[0].Qtype == dns.TypeA {
-			ip := net.ParseIP("1.1.1.1")
-			if privateAnswer.Load() || query.Question[0].Name == "proxy.example." {
-				ip = net.ParseIP("127.0.0.1")
-			}
-			reply.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: query.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 1}, A: ip}}
+		if privateAnswer.Load() || query.Name == "proxy.example." {
+			return net.IPv4(127, 0, 0, 1)
 		}
-		body, _ = reply.Pack()
-		w.Header().Set("Content-Type", "application/dns-message")
-		w.Write(body)
-	}))
-	defer doh.Close()
-	defaultNameservers = []string{doh.URL + "/dns-query"}
-	proxy := connectProxy(t)
+		return net.IPv4(1, 1, 1, 1)
+	})}
+	proxy := connectProxy(t, map[string]string{"1.1.1.1": "127.0.0.1"})
 	_, port, _ := net.SplitHostPort(proxy.Listener.Addr().String())
 	portNumber, _ := strconv.Atoi(port)
 	cfg := testConfig()
@@ -1199,7 +1491,7 @@ func TestDownloadsBootstrapAHostnameProxyWithoutResolverRecursion(t *testing.T) 
 	}
 }
 
-func connectProxy(t *testing.T) *httptest.Server {
+func connectProxy(t *testing.T, hosts map[string]string) *httptest.Server {
 	t.Helper()
 	var (
 		mu     sync.Mutex
@@ -1213,8 +1505,8 @@ func connectProxy(t *testing.T) *httptest.Server {
 		}
 		address := r.Host
 		host, port, _ := net.SplitHostPort(address)
-		if host == "1.1.1.1" {
-			address = net.JoinHostPort("127.0.0.1", port)
+		if ip := hosts[host]; ip != "" {
+			address = net.JoinHostPort(ip, port)
 		}
 		upstream, err := (&net.Dialer{Timeout: time.Second}).DialContext(r.Context(), "tcp", address)
 		if err != nil {
@@ -1310,27 +1602,15 @@ func TestConcurrentBootstrapLookupsUseConfiguredDNS(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	t.Cleanup(func() { once.Do(func() { close(release) }) })
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	defaultNameservers = []string{serveDoH(t, func(ctx context.Context, _ dns.Question) net.IP {
 		arrived <- struct{}{}
 		select {
 		case <-release:
-		case <-r.Context().Done():
-			return
+		case <-ctx.Done():
+			return nil
 		}
-		body, _ := io.ReadAll(r.Body)
-		var query dns.Msg
-		if err := query.Unpack(body); err != nil {
-			t.Error(err)
-			return
-		}
-		reply := new(dns.Msg)
-		reply.SetReply(&query)
-		reply.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: query.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET}, A: net.ParseIP("192.0.2.1")}}
-		body, _ = reply.Pack()
-		w.Write(body)
-	}))
-	t.Cleanup(server.Close)
-	defaultNameservers = []string{server.URL}
+		return net.IPv4(192, 0, 2, 1)
+	})}
 	cfg := testConfig()
 	cfg.DNSDestination = "Local"
 	running(t, cfg)
@@ -1371,6 +1651,9 @@ func TestDNSDeadlinePreservesEarlierAuthenticationFailure(t *testing.T) {
 	t.Cleanup(func() { shared.uplink, defaultNameservers = previousNetwork, previousServers })
 	cfg := testConfig()
 	cfg.DNSDestination = "Local"
+	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Needs DNS", Type: "http", Options: map[string]any{
+		"server": "proxy.example", "port": 443,
+	}})
 	c := running(t, cfg)
 	var direct atomic.Int32
 	transport := fetch.RoutedTransport(c.DialDownload, func(context.Context, string, string) (net.Conn, error) {
@@ -1382,6 +1665,10 @@ func TestDNSDeadlinePreservesEarlierAuthenticationFailure(t *testing.T) {
 	_, err := fetch.New(transport).Get(ctx, fetch.Request{URL: "https://example.com/sub"})
 	if err == nil || direct.Load() != 0 || providers.Load() != 0 {
 		t.Fatalf("DNS deadline allowed recovery after HTTP rejection: %v, %d/%d", err, direct.Load(), providers.Load())
+	}
+	_, err = c.PrepareProbe(ctx, "Needs DNS", "192.0.2.1:443")
+	if err == nil || httpcause.ProbeFailure(err, "unknown failure") != "proxy DNS: HTTP 401, deadline exceeded" || providers.Load() != 0 {
+		t.Fatalf("probe DNS lost an endpoint's authentication failure: %v, uplink calls %d", err, providers.Load())
 	}
 }
 
