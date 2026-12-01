@@ -100,6 +100,70 @@ rules:
 	if !sawBank || !sawDirect || !sawMatchWork {
 		t.Fatalf("unexpected compiled rules: %+v", cfg.Profile.Rules)
 	}
+
+	for _, step := range []struct{ subscription, primary string }{{"ExitSub", "VPS"}, {"EntrySub", "Proxy"}} {
+		st = call[protocol.Status](t, c, protocol.OpSubscriptionUse, protocol.NameArgs{Name: step.subscription})
+		cfg, _ = h.core.Config()
+		idx = slices.IndexFunc(cfg.Profile.Proxies, func(p core.Proxy) bool { return p.Name == "Work" })
+		if len(st.Exits) != 2 || !st.Exits[0].Available || cfg.ActiveExit != "Work" ||
+			idx < 0 || cfg.Profile.Proxies[idx].Options["dialer-proxy"] != step.primary {
+			t.Fatalf("switch to %s: exit status = %+v, active target = %q, proxies = %+v", step.subscription, st.Exits, cfg.ActiveExit, cfg.Profile.Proxies)
+		}
+	}
+}
+
+func TestExitNameCollision(t *testing.T) {
+	const entry = `
+proxies:
+  - {name: Work, type: socks5, server: 198.51.100.1, port: 1080}
+proxy-groups:
+  - {name: Proxy, type: select, proxies: [Work]}
+rules:
+  - DOMAIN-SUFFIX,provider.test,Work
+  - MATCH,Proxy
+`
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="EntrySub"`)
+		w.Write([]byte(entry))
+	}))
+	defer srv.Close()
+
+	h := serve(t, os.Getuid(), daemon.WithTransport(srv.Client().Transport))
+	c := h.dial(t)
+	call[protocol.Subscription](t, c, protocol.OpSubscriptionAdd, protocol.SubscriptionURLArgs{URL: srv.URL})
+	call[protocol.Status](t, c, protocol.OpStart, nil)
+
+	args := protocol.ApplyArgs{
+		Settings: protocol.Settings{
+			Mode: protocol.ModeRule, SubscriptionUpdates: true,
+			Exits:      []protocol.Exit{{Name: "Work", Subscription: "EntrySub", Config: "Work"}},
+			ActiveExit: "Work", DNSDestination: "Work",
+		},
+		Rules: []protocol.RuleEntry{{Type: "DOMAIN-SUFFIX", Value: "bank.test", Target: "Work"}},
+	}
+	st := call[protocol.Status](t, c, protocol.OpApply, args)
+	cfg, _ := h.core.Config()
+	if len(st.Exits) != 1 || !st.Exits[0].FailClosed || st.Exits[0].Available || st.DNSDestination != "Work" ||
+		cfg.ActiveExit != "REJECT" || cfg.DNSDestination != "REJECT" {
+		t.Fatalf("colliding exit = %+v, DNS = %q, runtime targets = %q / %q", st.Exits, st.DNSDestination, cfg.ActiveExit, cfg.DNSDestination)
+	}
+	if got := cfg.Profile.Rules; len(got) != 3 || got[0].Target != "REJECT" || got[1].Target != "Work" || got[2].Target != "REJECT" {
+		t.Fatalf("compiled rules = %+v", got)
+	}
+	if got := call[protocol.RuleList](t, c, protocol.OpRules, nil).Rules; len(got) == 0 || got[0].Target != "Work" || got[0].Inactive {
+		t.Fatalf("listed rules = %+v", got)
+	}
+
+	args.Settings.ExitFailOpen = true
+	args.Settings.DNSDestination = ""
+	call[protocol.Status](t, c, protocol.OpApply, args)
+	cfg, _ = h.core.Config()
+	if got := cfg.Profile.Rules; cfg.ActiveExit != "" || len(got) != 2 || got[0].Target != "Work" || got[1].Target != "Proxy" {
+		t.Fatalf("fail-open active target = %q, compiled rules = %+v", cfg.ActiveExit, got)
+	}
+	if got := call[protocol.RuleList](t, c, protocol.OpRules, nil).Rules; len(got) == 0 || got[0].Target != "Work" || !got[0].Inactive {
+		t.Fatalf("listed rules = %+v", got)
+	}
 }
 
 func TestExitsFailClosedAndFailOpen(t *testing.T) {
@@ -139,12 +203,8 @@ rules:
 		t.Fatalf("expected fail-closed exit status, got %+v", st.Exits)
 	}
 	cfg, _ := h.core.Config()
-	if cfg.ActiveExit != "Missing" {
-		t.Fatalf("fail-closed ActiveExit = %q, want Missing", cfg.ActiveExit)
-	}
-	gIdx := slices.IndexFunc(cfg.Profile.Groups, func(g core.Group) bool { return g.Name == "Missing" })
-	if gIdx < 0 || !slices.Equal(cfg.Profile.Groups[gIdx].Members, []string{"REJECT"}) || cfg.Profile.Groups[gIdx].Options["hidden"] != true {
-		t.Fatalf("expected hidden REJECT group for fail-closed exit, got %+v", cfg.Profile.Groups)
+	if cfg.ActiveExit != "REJECT" || len(cfg.Profile.Rules) == 0 || cfg.Profile.Rules[0].Target != "REJECT" {
+		t.Fatalf("fail-closed target = %q, compiled rules = %+v", cfg.ActiveExit, cfg.Profile.Rules)
 	}
 	rl := call[protocol.RuleList](t, c, protocol.OpRules, nil)
 	if len(rl.Rules) == 0 || rl.Rules[0].Target != "Missing" || rl.Rules[0].Inactive {

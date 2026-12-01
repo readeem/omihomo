@@ -240,6 +240,10 @@ func (d *server) status() protocol.Status {
 	if sub := d.activeSub(); sub != nil {
 		active = sub.Name
 	}
+	dns := d.settings.DNSDestination
+	if !slices.ContainsFunc(d.settings.Exits, func(exit protocol.Exit) bool { return exit.Name == dns }) {
+		dns = resolve(d.profile, dns)
+	}
 	var choices []protocol.CoreName
 	if len(d.cfg.cores) > 1 {
 		choices = d.cfg.cores
@@ -251,7 +255,7 @@ func (d *server) status() protocol.Status {
 		Detail:              d.detail,
 		ActiveSubscription:  active,
 		PrimaryGroup:        d.settings.PrimaryGroup,
-		DNSDestination:      resolve(d.profile, d.settings.DNSDestination),
+		DNSDestination:      dns,
 		Mode:                d.settings.Mode,
 		TUN:                 d.settings.TUN,
 		TUNRedirect:         d.settings.TUNRedirect,
@@ -429,9 +433,9 @@ func (d *server) startLocked(ctx context.Context) *protocol.Error {
 	d.setState(protocol.StateStarting, "")
 	d.publish(ctx)
 	d.mu.Lock()
-	s, p := d.settings, d.profile
+	s, p, subs := d.settings, d.profile, d.subs
 	d.mu.Unlock()
-	cfg := d.runConfig(s, p)
+	cfg := d.runConfig(s, p, subs)
 	err := d.ensureGeodata(ctx, d.core, cfg.Profile)
 	if err == nil {
 		err = d.core.Apply(ctx, cfg)
@@ -498,7 +502,7 @@ func (d *server) saveSettings(next state.Settings) *protocol.Error {
 
 func (d *server) commitSettings(ctx context.Context, next state.Settings, p core.Profile) *protocol.Error {
 	d.mu.Lock()
-	prev := d.settings
+	prev, subs := d.settings, d.subs
 	d.mu.Unlock()
 	syncHost := func(on bool) error {
 		if d.cfg.tailscaleSync == nil {
@@ -535,7 +539,7 @@ func (d *server) commitSettings(ctx context.Context, next state.Settings, p core
 			return fail(protocol.CodeCore, "Tailscale integration failed: %v", err)
 		}
 	}
-	if err := d.reapply(ctx, next, p); err != nil {
+	if err := d.reapply(ctx, d.runConfig(next, p, subs)); err != nil {
 		if changed && !next.Tailscale {
 			if restore := syncHost(prev.Tailscale); restore != nil {
 				err.Message += "; restore Tailscale integration: " + restore.Error()
@@ -558,21 +562,18 @@ func (d *server) rollback(ctx context.Context, s state.Settings, p core.Profile)
 	if !d.running() {
 		return true
 	}
-	if err := d.reapply(ctx, s, p); err != nil {
+	d.mu.Lock()
+	subs := d.subs
+	d.mu.Unlock()
+	if err := d.reapply(ctx, d.runConfig(s, p, subs)); err != nil {
 		d.log.Error("run the stored config again", "err", err.Message)
 		return false
 	}
 	return true
 }
 
-// reapply runs next settings and profile on a running core, or checks them
-// while it is stopped. A core that cannot put the previous config
-// back is shown stopped. The caller holds opMu.
-func (d *server) reapply(ctx context.Context, next state.Settings, p core.Profile) *protocol.Error {
+func (d *server) reapply(ctx context.Context, cfg core.Config) *protocol.Error {
 	if !d.running() {
-		// Nothing runs, but what is stored is what the next start runs, so
-		// the core checks it, with the geodata that takes.
-		cfg := d.runConfig(next, p)
 		if err := d.ensureGeodata(ctx, d.core, cfg.Profile); err != nil {
 			return fail(protocol.CodeFetch, "%v", err)
 		}
@@ -584,7 +585,6 @@ func (d *server) reapply(ctx context.Context, next state.Settings, p core.Profil
 		}
 		return nil
 	}
-	cfg := d.runConfig(next, p)
 	err := d.ensureGeodata(ctx, d.core, cfg.Profile)
 	if err == nil {
 		err = ctx.Err()
@@ -603,15 +603,10 @@ func (d *server) reapply(ctx context.Context, next state.Settings, p core.Profil
 	return nil
 }
 
-// acceptContent reports why subscription content p would not run with s: it runs
-// p when p is to be what runs and the proxy is on, and only checks it
-// otherwise, so content that fails is never stored as one that works. The
-// caller holds opMu.
-func (d *server) acceptContent(ctx context.Context, s state.Settings, p core.Profile, runs bool) *protocol.Error {
+func (d *server) acceptContent(ctx context.Context, cfg core.Config, runs bool) *protocol.Error {
 	if runs && d.running() {
-		return d.reapply(ctx, s, p)
+		return d.reapply(ctx, cfg)
 	}
-	cfg := d.runConfig(s, p)
 	if err := d.ensureGeodata(ctx, d.core, cfg.Profile); err != nil {
 		return fail(protocol.CodeFetch, "%v", err)
 	}
@@ -665,16 +660,12 @@ func (d *server) apply(ctx context.Context, args protocol.ApplyArgs) (any, *prot
 		}
 		return d.status(), nil
 	}
-	d.mu.Lock()
-	subs := slices.Clone(d.subs.List)
-	activeName := ""
-	if sub := d.activeSub(); sub != nil {
-		activeName = sub.Name
-	}
-	d.mu.Unlock()
-	effectiveProfile, _, _ := applyExits(state.Settings{Settings: in, Rules: rules}, activeName, p, subs, d.loadProfile)
-	if dns := resolve(effectiveProfile, in.DNSDestination); dns != "" && (dns == "GLOBAL" || !(slices.ContainsFunc(effectiveProfile.Groups, func(g core.Group) bool { return g.Name == dns }) || slices.ContainsFunc(effectiveProfile.Proxies, func(px core.Proxy) bool { return px.Name == dns }))) {
-		return nil, fail(protocol.CodeNotFound, "DNS destination %q is unavailable in the active subscription", in.DNSDestination)
+	if in.DNSDestination != "" {
+		target := resolve(p, in.DNSDestination)
+		if !slices.ContainsFunc(in.Exits, func(exit protocol.Exit) bool { return exit.Name == in.DNSDestination }) &&
+			(target == "GLOBAL" || slices.Contains(builtinTargets, target) || !hasTarget(p, target)) {
+			return nil, fail(protocol.CodeNotFound, "DNS destination %q is unavailable in the active subscription", in.DNSDestination)
+		}
 	}
 	// Only turning Tailscale on needs tailscaled, so settings that keep it on
 	// still apply after tailscaled is gone.
@@ -763,20 +754,20 @@ func (d *server) testDelay(ctx context.Context, args protocol.DelayArgs) (any, *
 
 func (d *server) rules(ctx context.Context) (protocol.RuleList, *protocol.Error) {
 	d.mu.Lock()
-	s, p, subs := d.settings, d.profile, slices.Clone(d.subs.List)
-	activeName := ""
-	if sub := d.activeSub(); sub != nil {
-		activeName = sub.Name
-	}
+	s, p, subs := d.settings, d.profile, d.subs
 	d.mu.Unlock()
 
 	primary := core.PrimaryGroup(p.Groups, s.PrimaryGroup)
-	effectiveProfile, activeExit, _ := applyExits(s, activeName, p, subs, d.loadProfile)
-	_, out := compileRules(s.Rules, effectiveProfile)
-	cfg := d.runConfig(s, p)
+	effectiveProfile, exitTargets, _ := d.applyExits(s, p, subs)
+	_, out := compileRules(s.Rules, effectiveProfile, exitTargets)
+	cfg := core.Config{Tailscale: s.Tailscale, TailnetProxy: s.TailnetProxy, Profile: effectiveProfile}
 	for _, r := range core.IntegrationRules(cfg) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),
 			Source: protocol.SourceOmixoro, Category: protocol.SourceOmixoro, Disabled: s.OmixoroRulesDisabled, Inactive: s.OmixoroRulesDisabled})
+	}
+	activeExit := s.ActiveExit
+	if exitTargets[activeExit] == "" {
+		activeExit = ""
 	}
 	for _, r := range rewriteSubscriptionRules(p.Rules, primary, activeExit) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),

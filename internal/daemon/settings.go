@@ -124,16 +124,22 @@ func ruleActive(p core.Profile, r protocol.RuleEntry) bool {
 
 // compileRules retains saved rules for editing while excluding disabled or
 // unavailable entries from the configuration passed to the core.
-func compileRules(entries []protocol.RuleEntry, p core.Profile) ([]core.Rule, []protocol.Rule) {
+func compileRules(entries []protocol.RuleEntry, p core.Profile, exitTargets map[string]string) ([]core.Rule, []protocol.Rule) {
 	var effective []core.Rule
 	listed := []protocol.Rule{}
 	add := func(r protocol.RuleEntry, category string, disabled bool) {
+		target := r.Target
 		if r.Type != "SUB-RULE" {
-			r.Target = resolve(p, r.Target)
+			if exit, ok := exitTargets[r.Target]; ok {
+				r.Target = exit
+			} else {
+				r.Target = resolve(p, r.Target)
+				target = r.Target
+			}
 		}
 		off := disabled || r.Disabled
 		inactive := off || !ruleActive(p, r)
-		listed = append(listed, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: r.Params,
+		listed = append(listed, protocol.Rule{Type: r.Type, Value: r.Value, Target: target, Params: r.Params,
 			Source: protocol.SourceUser, Index: len(listed) + 1, Category: category, Disabled: r.Disabled, Inactive: inactive})
 		switch {
 		case disabled:
@@ -159,18 +165,11 @@ func compileRules(entries []protocol.RuleEntry, p core.Profile) ([]core.Rule, []
 	return effective, listed
 }
 
-func (d *server) runConfig(s state.Settings, p core.Profile) core.Config {
-	d.mu.Lock()
-	subs := slices.Clone(d.subs.List)
-	activeName := ""
-	if sub := d.activeSub(); sub != nil {
-		activeName = sub.Name
-	}
-	d.mu.Unlock()
-
+func (d *server) runConfig(s state.Settings, p core.Profile, subs state.Subscriptions) core.Config {
 	primary := core.PrimaryGroup(p.Groups, s.PrimaryGroup)
-	p, activeExit, _ := applyExits(s, activeName, p, subs, d.loadProfile)
-	rules, _ := compileRules(s.Rules, p)
+	p, exitTargets, _ := d.applyExits(s, p, subs)
+	activeExit := exitTargets[s.ActiveExit]
+	rules, _ := compileRules(s.Rules, p, exitTargets)
 	if !s.SubscriptionRulesDisabled {
 		rules = append(rules, rewriteSubscriptionRules(p.Rules, primary, activeExit)...)
 	}
@@ -180,8 +179,18 @@ func (d *server) runConfig(s state.Settings, p core.Profile) core.Config {
 		Mode: s.Mode, TUN: s.TUN, TUNRedirect: s.TUNRedirect, Tailscale: s.Tailscale,
 		TailnetProxy: s.TailnetProxy, OmixoroRulesDisabled: s.OmixoroRulesDisabled,
 		PrimaryGroup: s.PrimaryGroup, ActiveExit: activeExit,
-		DNSDestination: resolve(p, s.DNSDestination), TUNBypass: bypass(s), Profile: p,
+		DNSDestination: dnsDestination(p, exitTargets, s.DNSDestination), TUNBypass: bypass(s), Profile: p,
 	}
+}
+
+func dnsDestination(p core.Profile, exitTargets map[string]string, name string) string {
+	if exit, ok := exitTargets[name]; ok {
+		if exit == "" {
+			return "REJECT"
+		}
+		return exit
+	}
+	return resolve(p, name)
 }
 
 func rewriteSubscriptionRules(rules []core.Rule, primary, activeExit string) []core.Rule {

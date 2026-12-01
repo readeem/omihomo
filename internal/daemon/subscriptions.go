@@ -217,7 +217,9 @@ func (d *server) addSubscription(ctx context.Context, url string) (any, *protoco
 	settings, prev := d.settings, d.profile
 	d.mu.Unlock()
 
-	if err := d.acceptContent(ctx, settings, dl.profile, activate); err != nil {
+	candidate := next
+	candidate.Active = sub.ID
+	if err := d.acceptContent(ctx, d.runConfig(settings, dl.profile, candidate), activate); err != nil {
 		return nil, err
 	}
 	revert := func() {
@@ -232,17 +234,17 @@ func (d *server) addSubscription(ctx context.Context, url string) (any, *protoco
 		revert()
 		return nil, fail(protocol.CodeInternal, "the subscription could not be saved: %v", err)
 	}
-	if err := d.saveSubs(next); err != nil {
+	nextProfile := prev
+	if activate {
+		nextProfile = dl.profile
+	}
+	if err := d.saveSubs(next, nextProfile); err != nil {
 		d.store.RemoveSnapshot(sub.ID)
 		revert()
 		return nil, err
 	}
-	if activate {
-		d.mu.Lock()
-		d.profile = dl.profile
-		d.mu.Unlock()
-	} else if d.exitUsedSub(sub.Name) && d.running() {
-		if err := d.reapply(ctx, settings, prev); err != nil {
+	if !activate && d.exitUsedSub(sub.Name) && d.running() {
+		if err := d.reapply(ctx, d.runConfig(settings, prev, next)); err != nil {
 			d.log.Warn("reapply exits after subscription add", "subscription", sub.Name, "err", err.Message)
 		}
 	}
@@ -262,13 +264,13 @@ func uniqueName(subs []state.Subscription, name string) string {
 	return candidate
 }
 
-func (d *server) saveSubs(next state.Subscriptions) *protocol.Error {
+func (d *server) saveSubs(next state.Subscriptions, p core.Profile) *protocol.Error {
 	if err := d.store.SaveSubscriptions(next); err != nil {
 		d.log.Error("save the subscriptions", "err", err)
 		return fail(protocol.CodeInternal, "the subscriptions could not be saved: %v", err)
 	}
 	d.mu.Lock()
-	d.subs = next
+	d.subs, d.profile = next, p
 	d.mu.Unlock()
 	return nil
 }
@@ -277,7 +279,7 @@ func (d *server) saveSubs(next state.Subscriptions) *protocol.Error {
 // The caller holds opMu.
 func (d *server) updateSub(id string, edit func(*state.Subscription)) *protocol.Error {
 	d.mu.Lock()
-	next := d.subs
+	next, p := d.subs, d.profile
 	next.List = slices.Clone(next.List)
 	i := slices.IndexFunc(next.List, func(s state.Subscription) bool { return s.ID == id })
 	d.mu.Unlock()
@@ -285,7 +287,7 @@ func (d *server) updateSub(id string, edit func(*state.Subscription)) *protocol.
 		return fail(protocol.CodeNotFound, "the subscription was removed meanwhile")
 	}
 	edit(&next.List[i])
-	return d.saveSubs(next)
+	return d.saveSubs(next, p)
 }
 
 func (d *server) updateSubscription(ctx context.Context, name string) (any, *protocol.Error) {
@@ -348,9 +350,9 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 	}
 
 	d.mu.Lock()
-	active := d.subs.Active == id
-	settings, prev := d.settings, d.profile
-	exists := slices.ContainsFunc(d.subs.List, func(s state.Subscription) bool { return s.ID == id })
+	subs, settings, prev := d.subs, d.settings, d.profile
+	active := subs.Active == id
+	exists := slices.ContainsFunc(subs.List, func(s state.Subscription) bool { return s.ID == id })
 	d.mu.Unlock()
 	if !exists {
 		return nil, fail(protocol.CodeNotFound, "the subscription was removed meanwhile")
@@ -362,7 +364,9 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 	}
 	dl.profile.Renames = renames(stored, dl.profile)
 	dl.snap.Renames = dl.profile.Renames
-	if err := d.acceptContent(ctx, settings, dl.profile, active); err != nil {
+	candidate := subs
+	candidate.Active = sub.ID
+	if err := d.acceptContent(ctx, d.runConfig(settings, dl.profile, candidate), active); err != nil {
 		if !manual && ctx.Err() != nil {
 			return nil, nil
 		}
@@ -387,7 +391,7 @@ func (d *server) refresh(ctx context.Context, id string, manual bool) (any, *pro
 		d.profile = dl.profile
 		d.mu.Unlock()
 	} else if d.exitUsedSub(sub.Name) && d.running() {
-		if err := d.reapply(ctx, settings, prev); err != nil {
+		if err := d.reapply(ctx, d.runConfig(settings, prev, subs)); err != nil {
 			d.log.Warn("reapply exits after subscription refresh", "subscription", sub.Name, "err", err.Message)
 		}
 	}
@@ -460,11 +464,11 @@ func (d *server) activateSubscription(ctx context.Context, name string) (any, *p
 	if err != nil {
 		return nil, fail(protocol.CodeRejected, "%s cannot be read: %v", sub.Name, err)
 	}
-	if err := d.acceptContent(ctx, settings, p, true); err != nil {
+	next.Active = sub.ID
+	if err := d.acceptContent(ctx, d.runConfig(settings, p, next), true); err != nil {
 		return nil, err
 	}
-	next.Active = sub.ID
-	if err := d.saveSubs(next); err != nil {
+	if err := d.saveSubs(next, p); err != nil {
 		if !d.rollback(ctx, settings, prev) {
 			d.mu.Lock()
 			d.subs, d.profile = next, p
@@ -474,7 +478,6 @@ func (d *server) activateSubscription(ctx context.Context, name string) (any, *p
 		return nil, err
 	}
 	d.mu.Lock()
-	d.profile = p
 	if d.state == protocol.StateStopped {
 		d.detail = ""
 	}
@@ -493,7 +496,7 @@ func (d *server) removeSubscription(ctx context.Context, name string) (any, *pro
 	d.opMu.Lock()
 	defer d.opMu.Unlock()
 	d.mu.Lock()
-	next := d.subs
+	next, p, s := d.subs, d.profile, d.settings
 	d.mu.Unlock()
 	active := next.Active == sub.ID
 	if active && d.running() {
@@ -502,23 +505,16 @@ func (d *server) removeSubscription(ctx context.Context, name string) (any, *pro
 	next.List = slices.DeleteFunc(slices.Clone(next.List), func(s state.Subscription) bool { return s.ID == sub.ID })
 	if active {
 		next.Active = ""
+		p = core.Profile{}
 	}
-	if err := d.saveSubs(next); err != nil {
+	if err := d.saveSubs(next, p); err != nil {
 		return nil, err
-	}
-	if active {
-		d.mu.Lock()
-		d.profile = core.Profile{}
-		d.mu.Unlock()
 	}
 	if err := d.store.RemoveSnapshot(sub.ID); err != nil {
 		d.log.Warn("remove a subscription's content", "subscription", sub.Name, "err", err)
 	}
 	if !active && d.exitUsedSub(sub.Name) && d.running() {
-		d.mu.Lock()
-		s, p := d.settings, d.profile
-		d.mu.Unlock()
-		if err := d.reapply(ctx, s, p); err != nil {
+		if err := d.reapply(ctx, d.runConfig(s, p, next)); err != nil {
 			d.log.Warn("reapply exits after subscription removal", "subscription", sub.Name, "err", err.Message)
 		}
 	}
@@ -601,9 +597,9 @@ func installGeodata(c core.Core, f core.GeodataFile, tmp string, p core.Profile)
 // current when it began.
 func (d *server) refreshGeodata(ctx context.Context) {
 	d.mu.Lock()
-	s, p := d.settings, d.profile
+	s, p, subs := d.settings, d.profile, d.subs
 	d.mu.Unlock()
-	p = d.runConfig(s, p).Profile
+	p = d.runConfig(s, p, subs).Profile
 	for _, f := range d.core.Geodata(p) {
 		info, err := os.Stat(f.Path)
 		if err != nil || d.cfg.now().Sub(info.ModTime()) < geodataAge {
@@ -613,9 +609,9 @@ func (d *server) refreshGeodata(ctx context.Context) {
 		if err == nil {
 			d.opMu.Lock()
 			d.mu.Lock()
-			cs, cp := d.settings, d.profile
+			cs, cp, currentSubs := d.settings, d.profile, d.subs
 			d.mu.Unlock()
-			current := d.runConfig(cs, cp).Profile
+			current := d.runConfig(cs, cp, currentSubs).Profile
 			err = installGeodata(d.core, f, tmp, current)
 			d.opMu.Unlock()
 			os.Remove(tmp)

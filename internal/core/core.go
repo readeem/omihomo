@@ -37,7 +37,7 @@ type Config struct {
 	PrimaryGroup string
 	// ActiveExit routes GLOBAL through the named exit instead of PrimaryGroup.
 	ActiveExit string
-	// Empty follows the global route; an unavailable explicit destination rejects the config.
+	// Empty follows the global route. REJECT blocks DNS for an unavailable saved exit.
 	DNSDestination string
 	// TUNBypass is the address space TUN routes around.
 	TUNBypass []netip.Prefix

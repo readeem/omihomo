@@ -1390,11 +1390,87 @@ func TestDNSDestination(t *testing.T) {
 		}
 	}
 	lookup("still-unreachable.example", false)
+	cfg.DNSDestination = "REJECT"
+	if err := c.Apply(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	lookup("rejected-dns.example", false)
+	if requests.Load() != before {
+		t.Fatal("rejected DNS reached the configured resolver")
+	}
 	cfg.DNSDestination = ""
 	if err := c.Apply(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	lookup("restored.example", true)
+}
+
+func TestColdProxyHostnameWithChainedExitDNS(t *testing.T) {
+	provider := testdns.Serve(t, "127.0.0.1:0", "127.0.0.1")
+	previousNetwork, previousServers := shared.uplink, defaultNameservers
+	shared.uplink = uplink.Network{Discover: func(context.Context) ([]uplink.Link, error) {
+		return []uplink.Link{{Name: "lo", Addresses: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}, DNS: []netip.AddrPort{provider}}}, nil
+	}}
+	defaultNameservers = []string{serveDoH(t, func(context.Context, dns.Question) net.IP {
+		return net.IPv4(127, 0, 0, 1)
+	})}
+	t.Cleanup(func() { shared.uplink, defaultNameservers = previousNetwork, previousServers })
+
+	entry := connectProxy(t, nil)
+	exit := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		conn.Close()
+	}))
+	defer exit.Close()
+	destination := httptest.NewServer(http.NotFoundHandler())
+	defer destination.Close()
+	cfg := core.Config{Mode: protocol.ModeRule, ActiveExit: "Exit", Profile: core.Profile{
+		Proxies: []core.Proxy{
+			{Name: "Entry", Type: "http", Options: map[string]any{"server": "127.0.0.1", "port": entry.Listener.Addr().(*net.TCPAddr).Port}},
+			{Name: "Exit", Type: "http", Options: map[string]any{"server": "127.0.0.1", "port": exit.Listener.Addr().(*net.TCPAddr).Port, "dialer-proxy": "Proxy"}},
+		},
+		Groups: []core.Group{{Name: "Proxy", Type: "select", Members: []string{"Entry"}}},
+	}}
+	c := running(t, cfg)
+	probe := func() error {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		dial, err := c.PrepareProbe(ctx, "Entry", destination.Listener.Addr().String())
+		if err != nil {
+			return err
+		}
+		conn, err := dial(ctx)
+		if err != nil {
+			return err
+		}
+		return conn.Close()
+	}
+	if err := probe(); err != nil {
+		t.Fatalf("IP entry with active exit: %v", err)
+	}
+	for _, selection := range []struct{ activeExit, dnsDestination, hostname string }{
+		{"Exit", "", "automatic-entry.example"},
+		{"", "Exit", "explicit-entry.example"},
+	} {
+		cfg.ActiveExit, cfg.DNSDestination = selection.activeExit, selection.dnsDestination
+		cfg.Profile.Proxies[0].Options = map[string]any{"server": selection.hostname, "port": entry.Listener.Addr().(*net.TCPAddr).Port}
+		if err := c.Apply(t.Context(), cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := probe(); err != nil {
+			t.Errorf("%s: %s", selection.hostname, httpcause.ProbeFailure(err, "unknown"))
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		_, err := resolver.LookupIPv4(ctx, "application.example")
+		cancel()
+		if err == nil {
+			t.Fatal("application DNS bypassed the exit")
+		}
+	}
 }
 
 func TestMagicDNSStaysSeparateFromApplicationAndProviderDNS(t *testing.T) {

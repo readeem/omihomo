@@ -189,12 +189,18 @@ func (c *Core) run(rt *runtime) error {
 	rt.parsed.DNS.ProxyServerNameserver = servers
 	executor.ApplyConfig(rt.parsed, true)
 	dnsProxy := rt.parsed.DNS.NameServer[0].ProxyAdapter
-	normalDNS := bootstrapResolver{client: downloadDNS{proxy: dnsProxy, magic: resolver.ProxyServerHostResolver}}
+	providerDNS := resolver.ProxyServerHostResolver
+	normalDNS := bootstrapResolver{client: downloadDNS{proxy: dnsProxy, magic: providerDNS}}
+	proxyDNS := newBootstrapResolver(normalDNS, providerDNS)
+	if dnsProxy.ProxyInfo().DialerProxy != "" {
+		// The DNS chain itself needs the proxy endpoints before it can dial.
+		proxyDNS = bootstrapResolver{client: providerDNS}
+	}
 	c.mu.Lock()
 	c.downloadDNS = normalDNS
-	c.probeDNS = newBootstrapResolver(normalDNS, resolver.ProxyServerHostResolver)
+	c.probeDNS = proxyDNS
 	c.mu.Unlock()
-	resolver.ProxyServerHostResolver = c.probeDNS
+	resolver.ProxyServerHostResolver = proxyDNS
 	if err := started(rt.cfg, stop()); err != nil {
 		return err
 	}
@@ -277,7 +283,7 @@ func prepare(cfg core.Config) (*runtime, error) {
 		if name == "" {
 			name = globalGroup
 		}
-	} else {
+	} else if name != "REJECT" {
 		exists := name != globalGroup && (slices.ContainsFunc(cfg.Profile.Groups, func(g core.Group) bool { return g.Name == name }) ||
 			slices.ContainsFunc(cfg.Profile.Proxies, func(p core.Proxy) bool { return p.Name == name }))
 		if !exists {

@@ -51,119 +51,75 @@ func checkExits(exits []protocol.Exit, activeExit string) *protocol.Error {
 	return nil
 }
 
-// applyExits attaches synthesized exit outbounds (or hidden REJECT groups when
-// fail-closed) to a copy of p, returning the updated profile, the effective
-// active exit name (empty if none is active or synthesized), and per-exit status.
-func applyExits(
-	s state.Settings,
-	activeSubName string,
-	p core.Profile,
-	subs []state.Subscription,
-	load func(state.Subscription) (core.Profile, error),
-) (core.Profile, string, []protocol.ExitStatus) {
+func (d *server) applyExits(s state.Settings, p core.Profile, subs state.Subscriptions) (core.Profile, map[string]string, []protocol.ExitStatus) {
 	if len(s.Exits) == 0 {
-		return p, "", nil
+		return p, nil, nil
 	}
 
 	out := p
 	out.Proxies = slices.Clone(p.Proxies)
-	out.Groups = slices.Clone(p.Groups)
-
 	primary := core.PrimaryGroup(p.Groups, s.PrimaryGroup)
 
-	taken := map[string]bool{}
-	for _, px := range p.Proxies {
-		taken[px.Name] = true
-	}
-	for _, g := range p.Groups {
-		taken[g.Name] = true
-	}
-
-	subByName := map[string]state.Subscription{}
-	for _, sub := range subs {
-		subByName[sub.Name] = sub
-	}
+	subByName := make(map[string]state.Subscription, len(subs.List))
 	loaded := map[string]core.Profile{}
 	loadedErr := map[string]error{}
-	if activeSubName != "" {
-		loaded[activeSubName] = p
+	for _, sub := range subs.List {
+		subByName[sub.Name] = sub
+		if sub.ID == subs.Active {
+			loaded[sub.Name] = p
+		}
 	}
 
 	statuses := make([]protocol.ExitStatus, 0, len(s.Exits))
-	synthesized := map[string]bool{}
-
+	// A present but empty target keeps owner rules from falling through to a same-named proxy.
+	targets := make(map[string]string, len(s.Exits))
 	for _, ex := range s.Exits {
-		st := protocol.ExitStatus{
-			Name:         ex.Name,
-			Subscription: ex.Subscription,
-			Config:       ex.Config,
-		}
-		if taken[ex.Name] {
+		st := protocol.ExitStatus{Name: ex.Name, Subscription: ex.Subscription, Config: ex.Config}
+		target := ""
+		sub, exists := subByName[ex.Subscription]
+		switch {
+		case hasTarget(p, ex.Name):
 			st.Error = "name conflicts with the active subscription"
-			statuses = append(statuses, st)
-			continue
-		}
-
-		sub, ok := subByName[ex.Subscription]
-		if !ok {
+		case !exists:
 			st.Error = "subscription not found"
-		} else {
+		case primary == "":
+			st.Error = "active subscription has no primary group"
+		default:
 			subProf, cached := loaded[ex.Subscription]
 			err := loadedErr[ex.Subscription]
 			if !cached && err == nil {
-				subProf, err = load(sub)
-				if err != nil {
-					loadedErr[ex.Subscription] = err
-				} else {
-					loaded[ex.Subscription] = subProf
-				}
+				subProf, err = d.loadProfile(sub)
+				loaded[ex.Subscription], loadedErr[ex.Subscription] = subProf, err
 			}
 			if err != nil {
 				st.Error = "subscription could not be read"
 			} else {
-				resolvedName := resolve(subProf, ex.Config)
-				idx := slices.IndexFunc(subProf.Proxies, func(px core.Proxy) bool { return px.Name == resolvedName })
+				name := resolve(subProf, ex.Config)
+				idx := slices.IndexFunc(subProf.Proxies, func(px core.Proxy) bool { return px.Name == name })
 				if idx < 0 {
 					st.Error = "config not found in subscription"
-				} else if primary == "" {
-					st.Error = "active subscription has no primary group"
 				} else {
-					src := subProf.Proxies[idx]
-					opts := maps.Clone(src.Options)
-					if opts == nil {
-						opts = map[string]any{}
+					px := subProf.Proxies[idx]
+					options := maps.Clone(px.Options)
+					if options == nil {
+						options = map[string]any{}
 					}
-					opts["dialer-proxy"] = primary
-					out.Proxies = append(out.Proxies, core.Proxy{
-						Name:    ex.Name,
-						Type:    src.Type,
-						Options: opts,
-					})
+					options["dialer-proxy"] = primary
+					out.Proxies = append(out.Proxies, core.Proxy{Name: ex.Name, Type: px.Type, Options: options})
 					st.Available = true
-					synthesized[ex.Name] = true
+					target = ex.Name
 				}
 			}
 		}
 
 		if !st.Available && !s.ExitFailOpen {
-			out.Groups = append(out.Groups, core.Group{
-				Name:    ex.Name,
-				Type:    "select",
-				Members: []string{"REJECT"},
-				Options: map[string]any{"hidden": true},
-			})
 			st.FailClosed = true
-			synthesized[ex.Name] = true
+			target = "REJECT"
 		}
-
+		targets[ex.Name] = target
 		statuses = append(statuses, st)
 	}
-
-	activeExit := ""
-	if s.ActiveExit != "" && synthesized[s.ActiveExit] {
-		activeExit = s.ActiveExit
-	}
-	return out, activeExit, statuses
+	return out, targets, statuses
 }
 
 func (d *server) subscriptionConfigs(name string) (any, *protocol.Error) {
@@ -198,13 +154,9 @@ func (d *server) exitUsedSub(name string) bool {
 
 func (d *server) refreshExitStatus() {
 	d.mu.Lock()
-	s, p, subs := d.settings, d.profile, slices.Clone(d.subs.List)
-	activeName := ""
-	if sub := d.activeSub(); sub != nil {
-		activeName = sub.Name
-	}
+	s, p, subs := d.settings, d.profile, d.subs
 	d.mu.Unlock()
-	_, _, statuses := applyExits(s, activeName, p, subs, d.loadProfile)
+	_, _, statuses := d.applyExits(s, p, subs)
 	d.mu.Lock()
 	d.exitStatus = statuses
 	d.mu.Unlock()
