@@ -944,7 +944,7 @@ Panel {
       iconSize: Math.min(Style.bar.iconSize * 4 / 3, parent.width, parent.height)
       scale: button.pressScale
       color: root.barIconColor
-      crossed: omixoro.installed && !omixoro.coreActive
+      dimmed: omixoro.installed && !omixoro.coreActive
       alertColor: root.coreAlert ? root.theme.urgent : "transparent"
     }
     onPressed: function(buttonCode) {
@@ -1022,7 +1022,8 @@ Panel {
                 anchors.centerIn: parent
                 iconSize: Style.space(root.compactHeader ? 20 : 24)
                 color: omixoro.coreActive ? root.theme.accent : root.theme.faint
-                crossed: omixoro.installed && !omixoro.coreActive
+                dimmed: omixoro.installed && !omixoro.coreActive
+                showSlash: true
               }
             }
 

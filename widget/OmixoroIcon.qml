@@ -7,7 +7,8 @@ Item {
 
   property real iconSize: Style.font.icon
   property color color: Commons.Color.foreground
-  property bool crossed: false
+  property bool dimmed: false
+  property bool showSlash: false
   property color alertColor: "transparent"
 
   width: iconSize
@@ -23,12 +24,12 @@ Item {
     sourceSize.height: Math.ceil(height * 3)
     fillMode: Image.PreserveAspectFit
     mipmap: true
-    opacity: root.crossed ? 0.4 : 1
+    opacity: root.dimmed ? 0.4 : 1
   }
 
   Rectangle {
     anchors.centerIn: parent
-    visible: root.crossed
+    visible: root.dimmed && root.showSlash
     width: parent.width * 0.95
     height: Math.max(1, parent.width * 0.13)
     radius: height / 2
