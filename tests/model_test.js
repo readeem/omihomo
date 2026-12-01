@@ -217,6 +217,18 @@ test("saved rules with missing targets stay editable but cannot match traffic", 
   assert.equal(parsed.effective.length, 2)
 })
 
+test("the rule tester uses the effective destination of a fail-closed exit", () => {
+  const parsed = Model.readRules({ rules: [
+    { type: "DOMAIN", value: "bank.example", target: "Work", effective_target: "REJECT", source: "user" },
+    { type: "MATCH", value: "", target: "REJECT", source: "subscription" }
+  ] })
+  assert.equal(parsed.own[0].target, "Work")
+  for (const host of ["bank.example", "other.example"]) {
+    const result = Model.testRules(parsed.effective, host)
+    assert.equal(parsed.effective[result.hit].target, "REJECT")
+  }
+})
+
 test("rule targets list the built-ins, then groups, then every config once", () => {
   const groups = [
     { name: "Proxy", all: ["Auto", "🇩🇪 Berlin", "DIRECT"] },

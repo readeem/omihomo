@@ -271,7 +271,10 @@ function readRules(data) {
     } else {
       out.subscription.push(rule)
     }
-    if (!rule.inactive) out.effective.push(rule)
+    if (!rule.inactive) {
+      var target = text(entry.effective_target)
+      out.effective.push(target ? Object.assign({}, rule, { target: target }) : rule)
+    }
   }
   out.document = Array.isArray(data.entries) ? data.entries : out.own
   return out

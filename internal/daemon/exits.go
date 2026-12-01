@@ -51,7 +51,7 @@ func checkExits(exits []protocol.Exit, activeExit string) *protocol.Error {
 	return nil
 }
 
-func (d *server) applyExits(s state.Settings, p core.Profile, subs state.Subscriptions) (core.Profile, map[string]string, []protocol.ExitStatus) {
+func applyExits(s state.Settings, p core.Profile, subs state.Subscriptions, load func(state.Subscription) (core.Profile, error)) (core.Profile, map[string]string, []protocol.ExitStatus) {
 	if len(s.Exits) == 0 {
 		return p, nil, nil
 	}
@@ -88,7 +88,7 @@ func (d *server) applyExits(s state.Settings, p core.Profile, subs state.Subscri
 			subProf, cached := loaded[ex.Subscription]
 			err := loadedErr[ex.Subscription]
 			if !cached && err == nil {
-				subProf, err = d.loadProfile(sub)
+				subProf, err = load(sub)
 				loaded[ex.Subscription], loadedErr[ex.Subscription] = subProf, err
 			}
 			if err != nil {
@@ -156,7 +156,7 @@ func (d *server) refreshExitStatus() {
 	d.mu.Lock()
 	s, p, subs := d.settings, d.profile, d.subs
 	d.mu.Unlock()
-	_, _, statuses := d.applyExits(s, p, subs)
+	_, _, statuses := applyExits(s, p, subs, d.loadProfile)
 	d.mu.Lock()
 	d.exitStatus = statuses
 	d.mu.Unlock()

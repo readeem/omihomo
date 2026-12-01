@@ -435,7 +435,7 @@ func (d *server) startLocked(ctx context.Context) *protocol.Error {
 	d.mu.Lock()
 	s, p, subs := d.settings, d.profile, d.subs
 	d.mu.Unlock()
-	cfg := d.runConfig(s, p, subs)
+	cfg := d.runConfig(s, p, subs, d.loadProfile).Config
 	err := d.ensureGeodata(ctx, d.core, cfg.Profile)
 	if err == nil {
 		err = d.core.Apply(ctx, cfg)
@@ -539,7 +539,7 @@ func (d *server) commitSettings(ctx context.Context, next state.Settings, p core
 			return fail(protocol.CodeCore, "Tailscale integration failed: %v", err)
 		}
 	}
-	if err := d.reapply(ctx, d.runConfig(next, p, subs)); err != nil {
+	if err := d.reapply(ctx, d.runConfig(next, p, subs, d.loadProfile).Config); err != nil {
 		if changed && !next.Tailscale {
 			if restore := syncHost(prev.Tailscale); restore != nil {
 				err.Message += "; restore Tailscale integration: " + restore.Error()
@@ -565,7 +565,7 @@ func (d *server) rollback(ctx context.Context, s state.Settings, p core.Profile)
 	d.mu.Lock()
 	subs := d.subs
 	d.mu.Unlock()
-	if err := d.reapply(ctx, d.runConfig(s, p, subs)); err != nil {
+	if err := d.reapply(ctx, d.runConfig(s, p, subs, d.loadProfile).Config); err != nil {
 		d.log.Error("run the stored config again", "err", err.Message)
 		return false
 	}
@@ -758,18 +758,14 @@ func (d *server) rules(ctx context.Context) (protocol.RuleList, *protocol.Error)
 	d.mu.Unlock()
 
 	primary := core.PrimaryGroup(p.Groups, s.PrimaryGroup)
-	effectiveProfile, exitTargets, _ := d.applyExits(s, p, subs)
+	effectiveProfile, exitTargets, _ := applyExits(s, p, subs, d.loadProfile)
 	_, out := compileRules(s.Rules, effectiveProfile, exitTargets)
 	cfg := core.Config{Tailscale: s.Tailscale, TailnetProxy: s.TailnetProxy, Profile: effectiveProfile}
 	for _, r := range core.IntegrationRules(cfg) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),
 			Source: protocol.SourceOmixoro, Category: protocol.SourceOmixoro, Disabled: s.OmixoroRulesDisabled, Inactive: s.OmixoroRulesDisabled})
 	}
-	activeExit := s.ActiveExit
-	if exitTargets[activeExit] == "" {
-		activeExit = ""
-	}
-	for _, r := range rewriteSubscriptionRules(p.Rules, primary, activeExit) {
+	for _, r := range rewriteSubscriptionRules(p.Rules, primary, exitTargets[s.ActiveExit]) {
 		out = append(out, protocol.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Join(r.Params, " "),
 			Source: protocol.SourceSubscription, Category: "subscription", Disabled: s.SubscriptionRulesDisabled, Inactive: s.SubscriptionRulesDisabled})
 	}

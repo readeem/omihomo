@@ -150,6 +150,9 @@ func compileRules(entries []protocol.RuleEntry, p core.Profile, exitTargets map[
 			listed[len(listed)-1].InactiveReason = "Unavailable target or rule provider"
 		}
 		if !inactive {
+			if r.Target != target {
+				listed[len(listed)-1].EffectiveTarget = r.Target
+			}
 			effective = append(effective, core.Rule{Type: r.Type, Value: r.Value, Target: r.Target, Params: strings.Fields(r.Params), Source: protocol.SourceUser})
 		}
 	}
@@ -165,22 +168,28 @@ func compileRules(entries []protocol.RuleEntry, p core.Profile, exitTargets map[
 	return effective, listed
 }
 
-func (d *server) runConfig(s state.Settings, p core.Profile, subs state.Subscriptions) core.Config {
+type compiledConfig struct {
+	core.Config
+	exits []protocol.ExitStatus
+}
+
+func (d *server) runConfig(s state.Settings, p core.Profile, subs state.Subscriptions, load func(state.Subscription) (core.Profile, error)) compiledConfig {
 	primary := core.PrimaryGroup(p.Groups, s.PrimaryGroup)
-	p, exitTargets, _ := d.applyExits(s, p, subs)
+	p, exitTargets, exits := applyExits(s, p, subs, load)
 	activeExit := exitTargets[s.ActiveExit]
 	rules, _ := compileRules(s.Rules, p, exitTargets)
 	if !s.SubscriptionRulesDisabled {
 		rules = append(rules, rewriteSubscriptionRules(p.Rules, primary, activeExit)...)
 	}
 	p.Rules = rules
-	return core.Config{
+	cfg := core.Config{
 		Core: d.preferredCore(s.Core),
 		Mode: s.Mode, TUN: s.TUN, TUNRedirect: s.TUNRedirect, Tailscale: s.Tailscale,
 		TailnetProxy: s.TailnetProxy, OmixoroRulesDisabled: s.OmixoroRulesDisabled,
 		PrimaryGroup: s.PrimaryGroup, ActiveExit: activeExit,
 		DNSDestination: dnsDestination(p, exitTargets, s.DNSDestination), TUNBypass: bypass(s), Profile: p,
 	}
+	return compiledConfig{Config: cfg, exits: exits}
 }
 
 func dnsDestination(p core.Profile, exitTargets map[string]string, name string) string {

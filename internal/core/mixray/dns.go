@@ -217,8 +217,11 @@ func (d downloadDNS) ExchangeContext(ctx context.Context, query *dns.Msg) (*dns.
 // the primary exit, regardless of traffic rules. The synchronous dial exposes
 // connectivity failures before HTTPS begins, unlike the inner tunnel pipe.
 func (c *Core) DialDownload(ctx context.Context, network, address string) (net.Conn, error) {
-	if _, _, err := c.state(); err != nil {
-		return nil, &net.OpError{Op: "dial", Net: network, Err: err}
+	c.mu.Lock()
+	running, rt, dnsResolver := c.running, c.current, c.downloadDNS
+	c.mu.Unlock()
+	if !running {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: core.ErrNotRunning}
 	}
 	if network != "tcp" && network != "tcp4" && network != "tcp6" {
 		return nil, fmt.Errorf("downloads require TCP")
@@ -227,18 +230,22 @@ func (c *Core) DialDownload(ctx context.Context, network, address string) (net.C
 	if err := metadata.SetRemoteAddress(address); err != nil {
 		return nil, err
 	}
-	if !metadata.Resolved() {
-		c.mu.Lock()
-		dnsResolver := c.downloadDNS
-		c.mu.Unlock()
+	resolved := metadata.Resolved()
+	blocked := rt.cfg.ActiveExit == "REJECT" || (!resolved && rt.cfg.DNSDestination == "REJECT")
+	if !resolved && !blocked {
 		ips, err := lookupIPs(ctx, metadata.Host, dnsResolver)
 		if err != nil {
 			return nil, err
 		}
 		metadata.DstIP = ips[0]
 	}
-	if err := uplink.CheckDownloadAddress(metadata.DstIP); err != nil {
-		return nil, err
+	if resolved || !blocked {
+		if err := uplink.CheckDownloadAddress(metadata.DstIP); err != nil {
+			return nil, err
+		}
+	}
+	if blocked {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("the download route is blocked by an unavailable exit")}
 	}
 	// HTTP retains the original hostname for SNI, certificates and Host.
 	metadata.Host = ""

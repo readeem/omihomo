@@ -336,6 +336,8 @@ type Rule struct {
 	Target string `json:"target"`
 	Source string `json:"source"`
 	Params string `json:"params,omitempty"`
+	// EffectiveTarget is set when routing uses a different target from the saved rule.
+	EffectiveTarget string `json:"effective_target,omitempty"`
 	// Inactive rules remain visible but are excluded from routing.
 	Inactive       bool   `json:"inactive,omitempty"`
 	Index          int    `json:"index,omitempty"`

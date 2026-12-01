@@ -1,10 +1,13 @@
 package daemon_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/readeem/omixoro/internal/core"
@@ -31,6 +34,7 @@ proxy-groups:
 rules:
   - MATCH,VPS
 `
+	var refreshed atomic.Bool
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/entry":
@@ -38,7 +42,12 @@ rules:
 			w.Write([]byte(entryYAML))
 		case "/exit":
 			w.Header().Set("Content-Disposition", `attachment; filename="ExitSub"`)
-			w.Write([]byte(exitYAML))
+			body := exitYAML
+			if refreshed.Load() {
+				body = strings.ReplaceAll(body, "Static-NL", "New-NL")
+				body = strings.ReplaceAll(body, "203.0.113.10", "203.0.113.12")
+			}
+			w.Write([]byte(body))
 		default:
 			http.NotFound(w, r)
 		}
@@ -110,6 +119,28 @@ rules:
 			t.Fatalf("switch to %s: exit status = %+v, active target = %q, proxies = %+v", step.subscription, st.Exits, cfg.ActiveExit, cfg.Profile.Proxies)
 		}
 	}
+
+	refreshed.Store(true)
+	h.core.FailApply(errors.New("could not reload the running exit"))
+	args := protocol.NameArgs{Name: "ExitSub"}
+	if err := callErr(t, c, protocol.OpSubscriptionUpdate, args); err.Code != protocol.CodeCore {
+		t.Fatalf("refresh error = %+v", err)
+	}
+	cfgs = call[protocol.SubscriptionConfigList](t, c, protocol.OpSubscriptionConfigs, args)
+	st = call[protocol.Status](t, c, protocol.OpStatus, nil)
+	cfg, _ = h.core.Config()
+	if cfgs.Configs[0].Name != "Static-NL" || !st.Exits[0].Available || cfg.ActiveExit != "Work" {
+		t.Fatalf("failed refresh changed source or exit: configs = %+v, status = %+v, target = %q", cfgs.Configs, st.Exits, cfg.ActiveExit)
+	}
+
+	h.core.FailApply(nil)
+	call[protocol.Subscription](t, c, protocol.OpSubscriptionUpdate, args)
+	cfgs = call[protocol.SubscriptionConfigList](t, c, protocol.OpSubscriptionConfigs, args)
+	st = call[protocol.Status](t, c, protocol.OpStatus, nil)
+	cfg, _ = h.core.Config()
+	if cfgs.Configs[0].Name != "New-NL" || !st.Exits[0].FailClosed || cfg.ActiveExit != "REJECT" {
+		t.Fatalf("successful refresh did not change source and exit: configs = %+v, status = %+v, target = %q", cfgs.Configs, st.Exits, cfg.ActiveExit)
+	}
 }
 
 func TestExitNameCollision(t *testing.T) {
@@ -150,7 +181,9 @@ rules:
 	if got := cfg.Profile.Rules; len(got) != 3 || got[0].Target != "REJECT" || got[1].Target != "Work" || got[2].Target != "REJECT" {
 		t.Fatalf("compiled rules = %+v", got)
 	}
-	if got := call[protocol.RuleList](t, c, protocol.OpRules, nil).Rules; len(got) == 0 || got[0].Target != "Work" || got[0].Inactive {
+	if got := call[protocol.RuleList](t, c, protocol.OpRules, nil).Rules; len(got) != 3 ||
+		got[0].Target != "Work" || got[0].EffectiveTarget != "REJECT" || got[0].Inactive ||
+		got[1].Target != "Work" || got[2].Target != "REJECT" {
 		t.Fatalf("listed rules = %+v", got)
 	}
 
