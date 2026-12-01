@@ -4,7 +4,7 @@ import Quickshell.Io
 Item {
   id: root
 
-  property string commandPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omihomo-install")).replace(/^file:\/\//, ""))
+  property string commandPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omihomo-install.sh")).replace(/^file:\/\//, ""))
   readonly property string installedVersion: _result.installed || ""
   readonly property string availableVersion: _result.available || ""
   readonly property string pluginVersion: _result.plugin || ""

@@ -51,7 +51,7 @@ jobs:
       - name: screenshots match the widget
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: tools/screenshots/fresh "$BASE"
+        run: tools/screenshots/fresh.sh "$BASE"
 
   package:
     permissions:
@@ -72,11 +72,11 @@ jobs:
         with:
           persist-credentials: false
       # As an ordinary account, the way the suites run on a desktop.
-      - name: tests/run
+      - name: tests/run.sh
         run: |
           useradd --create-home tester
           chown -R tester: .
-          runuser -u tester -- env OMIHOMO_REQUIRE_QML=1 ./tests/run
+          runuser -u tester -- env OMIHOMO_REQUIRE_QML=1 ./tests/run.sh
       # Users run stable Omarchy while development machines may run edge.
       - name: stable and edge Omarchy
         run: runuser -u tester -- ./tests/omarchy_channels_test.sh

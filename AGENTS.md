@@ -18,7 +18,7 @@ Plugin and the daemon/CLI are updated together.
 ## Hit every surface
 
 - **Protocol and settings.** A change reaches the daemon, the CLI and the widget.
-- **Packaging.** A new file the daemon needs is installed by `tools/build-package` and
+- **Packaging.** A new file the daemon needs is installed by `tools/build-package.sh` and
   `.github/workflows/package.yml`.
 
 ## Verifying
@@ -31,10 +31,11 @@ on both: `mise run omarchy` loads the panel on the latest stable tag and the edg
 runs it too. Use only shell APIs both channels have.
 
 A change to the widget or the demo recaptures the README screenshots with
-`tools/screenshots/capture`. If nothing visible changed, say so in a commit trailer instead,
-`Screenshots: unchanged, <why>`; `tools/screenshots/fresh` enforces this on pull requests and
+`tools/screenshots/capture.sh`. If nothing visible changed, say so in a commit trailer instead,
+`Screenshots: unchanged, <why>`; `tools/screenshots/fresh.sh` enforces this on pull requests and
 releases.
 
-See a widget change in `tools/screenshots/drive`: the real panel against a fake daemon, driven
-with keys and clicks, with screenshots you can read. `drive start --visible` shows it to us too.
+See a widget change in `tools/screenshots/drive.sh`: the real panel against a fake daemon, driven
+with keys and clicks, with screenshots you can read. `tools/screenshots/drive.sh start --visible`
+shows it to us too.
 Stop the session when done.

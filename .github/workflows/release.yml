@@ -68,7 +68,7 @@ jobs:
         env:
           OMIHOMO_SIGNING_KEY: ${{ secrets.OMIHOMO_SIGNING_KEY }}
           VERSION: ${{ needs.checks.outputs.version }}
-        run: tools/sign-release "$VERSION" dist
+        run: tools/sign-release.sh "$VERSION" dist
       - name: publish release
         env:
           GH_TOKEN: ${{ github.token }}

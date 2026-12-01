@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Runs the real panel against the fake daemon and drives it like a user.
 #
-#   drive start [--visible] [--no-core]
+#   drive.sh start [--visible] [--no-core]
 #                            open a session; --visible shows it as a desktop window,
 #                            --no-core starts with the core not installed yet
-#   drive keys KEY...        press keys: j, M, /, Return, Escape, Down, shift+Tab, ctrl+k
-#   drive type TEXT          type TEXT into whatever has focus
-#   drive click X Y          click at a point in screenshot pixels
-#   drive shot FILE          save a PNG of the panel
-#   drive fallback            simulate a subscription download needing direct approval
-#   drive state              print the panel's state as JSON
-#   drive log                print the panel's log, where QML errors land
-#   drive stop               end the session
+#   drive.sh keys KEY...        press keys: j, M, /, Return, Escape, Down, shift+Tab, ctrl+k
+#   drive.sh type TEXT          type TEXT into whatever has focus
+#   drive.sh click X Y          click at a point in screenshot pixels
+#   drive.sh shot FILE          save a PNG of the panel
+#   drive.sh fallback            simulate a subscription download needing direct approval
+#   drive.sh state              print the panel's state as JSON
+#   drive.sh log                print the panel's log, where QML errors land
+#   drive.sh stop               end the session
 #
 # One session runs at a time and ends on its own after an hour. Settings edits
 # go through the CLI built from this checkout, into the session's private HOME.
@@ -19,8 +19,8 @@
 # log names any other command it was handed, such as uninstall's.
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/stage"
-[[ -n ${XDG_RUNTIME_DIR:-} ]] || { printf 'drive needs XDG_RUNTIME_DIR\n' >&2; exit 2; }
+source "$(dirname "${BASH_SOURCE[0]}")/stage.sh"
+[[ -n ${XDG_RUNTIME_DIR:-} ]] || { printf 'drive.sh needs XDG_RUNTIME_DIR\n' >&2; exit 2; }
 session=$XDG_RUNTIME_DIR/omihomo-drive
 config=$session/config
 # Outside the session, so they outlive its cleanup.
@@ -34,7 +34,7 @@ alive() {
 }
 
 need_session() {
-  alive || { printf 'no drive session; run: drive start\n' >&2; exit 1; }
+  alive || { printf 'no drive session; run: drive.sh start\n' >&2; exit 1; }
 }
 
 ipc() {
@@ -49,7 +49,7 @@ wait_for() {
     sleep 0.1
   done
   tail -n 30 "$log" >&2
-  printf 'drive: gave up waiting for %s\n' "$1" >&2
+  printf 'drive.sh: gave up waiting for %s\n' "$1" >&2
   exit 1
 }
 
@@ -83,16 +83,16 @@ start() {
   for option; do
     case $option in
     --visible)
-      [[ -n ${WAYLAND_DISPLAY:-} ]] || { printf 'drive --visible needs a Wayland session\n' >&2; exit 2; }
+      [[ -n ${WAYLAND_DISPLAY:-} ]] || { printf 'drive.sh --visible needs a Wayland session\n' >&2; exit 2; }
       # Absolute, because the panel's XDG_RUNTIME_DIR is the session directory.
       platform=(QT_QPA_PLATFORM=wayland WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY##*/}") ;;
     --no-core) core= ;;
-    *) printf 'drive start takes --visible and --no-core\n' >&2; exit 2 ;;
+    *) printf 'drive.sh start takes --visible and --no-core\n' >&2; exit 2 ;;
     esac
   done
   umask 077
   exec 9>>"$lock"
-  flock -n 9 || { printf 'a drive session is running; run: drive stop\n' >&2; exit 1; }
+  flock -n 9 || { printf 'a drive session is running; run: drive.sh stop\n' >&2; exit 1; }
   rm -rf -- "$session"
   mkdir "$session"
   : >"$log"
@@ -121,7 +121,7 @@ type) need_session; ipc type "$*" ;;
 click) need_session; ipc click "$1" "$2" ;;
 shot)
   need_session
-  file=$(realpath -m "${1:?drive shot FILE}")
+  file=$(realpath -m "${1:?drive.sh shot FILE}")
   mkdir -p "$(dirname "$file")"
   n=$(ipc shot "$file")
   wait_for "DRIVE_(SAVED|FAILED) $n( |$)"

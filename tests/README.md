@@ -7,7 +7,7 @@ depend on the proxy first: switching it can briefly interrupt connections.
 1. Build with `mise run package`. Never publish a locally modified build as a release.
 2. Note the old subscription names, active subscription, mode, TUN and primary group. Keep the
    original `~/.local/share/omihomo` for recovery.
-3. Run `./tools/test-cutover` yourself. It installs the package, claims and migrates your
+3. Run `./tools/test-cutover.sh` yourself. It installs the package, claims and migrates your
    account, backs up the installed plugin, links this checkout and restarts the shell.
 4. Compare subscriptions, active selection and typed settings. Test switching subscriptions,
    selecting a config, group latency, egress, rules, and the live connections and traffic views.
@@ -49,8 +49,8 @@ Use the real widget against the local fake daemon; this changes no installed sta
 external requests:
 
 ```sh
-tools/screenshots/drive start --visible
-tools/screenshots/drive fallback
+tools/screenshots/drive.sh start --visible
+tools/screenshots/drive.sh fallback
 ```
 
 The panel opens a warning at the bottom explaining the IP and destination exposure. Cancel is
@@ -62,7 +62,7 @@ selected button.
 Leaving a prompt unanswered for 45 seconds must cancel it. End the session:
 
 ```sh
-tools/screenshots/drive stop
+tools/screenshots/drive.sh stop
 ```
 
 The daemon tests cover the first-subscription exception, separate approvals for providers,

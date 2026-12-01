@@ -14,11 +14,11 @@ GOFLAGS = "-tags=with_gvisor,no_easytier"
 
 [tasks.check]
 description = "The gate: formatting, go fix, vet and tests"
-run = "tools/check-go"
+run = "tools/check-go.sh"
 
 [tasks.widget]
 description = "Installer, widget model and Quickshell service tests against fake daemons"
-run = "./tests/run"
+run = "./tests/run.sh"
 
 [tasks.omarchy]
 description = "Load the widget on the stable and edge Omarchy shells, fetched from GitHub"
@@ -26,7 +26,7 @@ run = "./tests/omarchy_channels_test.sh"
 
 [tasks.vulncheck]
 description = "Scan the release build for reachable vulnerabilities"
-run = "tools/check-vulnerabilities"
+run = "tools/check-vulnerabilities.sh"
 
 [tasks.security]
 description = "Signed bootstrap/release tests and isolated privileged package adapter tests"
@@ -38,11 +38,11 @@ run = ["go fix ./...", "gofmt -w ."]
 
 [tasks.package]
 description = "Build the Arch package into dist/"
-run = "./tools/build-package"
+run = "./tools/build-package.sh"
 
 [tasks.install]
 description = "Build and install the checkout's Arch package and load its Omarchy widget"
-run = "./tools/build-package --install"
+run = "./tools/build-package.sh --install"
 
 [tasks.release]
 description = "Set the version, tag it on next and push both, e.g. mise run release 1.2.3"
@@ -60,7 +60,7 @@ git fetch --quiet origin next release
 [[ $(git rev-parse HEAD) == "$(git rev-parse origin/next)" ]] || fail "next differs from origin/next; pull or push first"
 # The release workflow refuses a tag that release cannot fast-forward to.
 git merge-base --is-ancestor origin/release HEAD || fail "next does not descend from release"
-tools/screenshots/fresh origin/release || fail "recapture the screenshots or explain why not"
+tools/screenshots/fresh.sh origin/release || fail "recapture the screenshots or explain why not"
 ! git show-ref --verify --quiet "refs/tags/$tag" || fail "$tag already exists locally"
 [[ -z $(git ls-remote --tags origin "refs/tags/$tag") ]] || fail "$tag already exists"
 current=$(jq -r .version manifest.json)

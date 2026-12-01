@@ -6,7 +6,7 @@ umask 077
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 version=$(jq -r .version "$root/manifest.json")
 package="$root/dist/omihomo-$version-1-x86_64.pkg.tar.zst"
-[[ -f $package ]] || { printf 'Build the package first with tools/build-package.\n' >&2; exit 1; }
+[[ -f $package ]] || { printf 'Build the package first with tools/build-package.sh.\n' >&2; exit 1; }
 command -v omarchy >/dev/null || { printf 'This test needs an Omarchy installation.\n' >&2; exit 1; }
 
 printf 'This installs the local test package and cuts over the proxy. Connections may briefly drop.\n'
@@ -16,7 +16,7 @@ sudo /usr/bin/omihomo claim \
   --legacy-data "${XDG_DATA_HOME:-$HOME/.local/share}/omihomo" \
   --legacy-config "${XDG_CONFIG_HOME:-$HOME/.config}"
 
-"$root/tools/link-widget"
+"$root/tools/link-widget.sh"
 omarchy plugin enable dev.readeem.omihomo
 omarchy bar move dev.readeem.omihomo
 omarchy restart shell

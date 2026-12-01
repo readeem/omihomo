@@ -6,9 +6,9 @@ trap 'rm -rf -- "$work"' EXIT
 git=(git -C "$work" -c user.name=test -c user.email=test@example.org)
 "${git[@]}" init -q
 mkdir -p "$work/widget" "$work/assets/screenshots" "$work/tools/screenshots"
-touch "$work/widget/Panel.qml" "$work/preview.png" "$work/README.md" "$work/tools/screenshots/stage"
+touch "$work/widget/Panel.qml" "$work/preview.png" "$work/README.md" "$work/tools/screenshots/stage.sh"
 "${git[@]}" add -A && "${git[@]}" commit -qm base
-fresh() { (cd "$work" && "$root/tools/screenshots/fresh" "$("${git[@]}" rev-list --max-parents=0 HEAD)") 2>/dev/null; }
+fresh() { (cd "$work" && "$root/tools/screenshots/fresh.sh" "$("${git[@]}" rev-list --max-parents=0 HEAD)") 2>/dev/null; }
 change() { printf '%s\n' "$RANDOM" >> "$work/$1"; "${git[@]}" commit -qam "$2"; }
 
 change README.md docs
@@ -20,7 +20,7 @@ change README.md $'docs\n\nScreenshots:'
 change README.md $'docs\n\nScreenshots: unchanged, the timer is invisible'
 fresh || { echo 'FAIL a rationale trailer was refused'; exit 1; }
 "${git[@]}" reset -q --hard HEAD~2
-change tools/screenshots/stage demo
+change tools/screenshots/stage.sh demo
 ! fresh || { echo 'FAIL a demo change without screenshots passed'; exit 1; }
 "${git[@]}" rm -q preview.png && "${git[@]}" commit -qm 'drop shots'
 ! fresh || { echo 'FAIL deleting screenshots counted as a recapture'; exit 1; }

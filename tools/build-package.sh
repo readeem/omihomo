@@ -18,7 +18,7 @@ mkdir -p dist
 work=$(mktemp -d "$root/dist/.package-XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/$name" "$work/build"
-tools/stage-release "$work/$name" "$work/vendor" "$version"
+tools/stage-release.sh "$work/$name" "$work/vendor" "$version"
 archive=$name-x86_64.tar.gz
 package=$name-1-x86_64.pkg.tar.zst
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
@@ -26,7 +26,7 @@ export SOURCE_DATE_EPOCH
 tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
   -C "$work" -cf - "$name" | gzip -n > "$work/build/$archive"
 checksum=$(sha256sum "$work/build/$archive" | cut -d' ' -f1)
-cp packaging/PKGBUILD packaging/omihomo.install "$work/build/"
+cp packaging/PKGBUILD packaging/omihomo.install.sh "$work/build/"
 sed -i -e "s/^pkgver=.*/pkgver=$version/" -e "s/^sha256sums=.*/sha256sums=('$checksum')/" "$work/build/PKGBUILD"
 (cd "$work/build" &&
   BUILDDIR=$PWD SRCDEST=$PWD PKGDEST=$PWD PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
@@ -34,7 +34,7 @@ sed -i -e "s/^pkgver=.*/pkgver=$version/" -e "s/^sha256sums=.*/sha256sums=('$che
 if [[ ${1:-} == --install ]]; then
   sudo /usr/bin/pacman -U -- "$work/build/$package"
   if command -v omarchy >/dev/null; then
-    tools/link-widget
+    tools/link-widget.sh
     omarchy restart shell || {
       printf 'Package installed. Run omarchy restart shell to refresh the widget.\n' >&2
       exit 1

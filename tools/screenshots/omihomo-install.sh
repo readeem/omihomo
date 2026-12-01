@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stands in for bin/omihomo-install. The installed package is a file in the
+# Stands in for bin/omihomo-install.sh. The installed package is a file in the
 # work directory and nothing is downloaded. A release lands once the core is
 # installed, so an install is followed by an update. An install starts the
 # fake daemon when it waits on the work directory's FIFO.
@@ -21,21 +21,21 @@ check)
     "$installed" "$available" "$plugin" "$newer" "${available%-*}"
   ;;
 install)
-  [[ -z $installed && -p $work/install ]] || { printf 'omihomo-install: already installed\n' >&2; exit 1; }
+  [[ -z $installed && -p $work/install ]] || { printf 'omihomo-install.sh: already installed\n' >&2; exit 1; }
   sleep 1
   printf '%s\n' "$available" >"$work/installed"
   printf 'start\n' >"$work/install"
-  printf 'omihomo-install: installed %s and started the core\n' "$available"
+  printf 'omihomo-install.sh: installed %s and started the core\n' "$available"
   ;;
 update)
-  [[ -n $installed && ( $installed != "$available" || $plugin != "${available%-*}" ) ]] || { printf 'omihomo-install: nothing to update\n' >&2; exit 1; }
+  [[ -n $installed && ( $installed != "$available" || $plugin != "${available%-*}" ) ]] || { printf 'omihomo-install.sh: nothing to update\n' >&2; exit 1; }
   sleep 1
   printf '%s\n' "$available" >"$work/installed"
   printf '%s\n' "${available%-*}" >"$work/plugin"
-  printf 'omihomo-install: updated %s to %s\n' "$installed" "$available"
+  printf 'omihomo-install.sh: updated %s to %s\n' "$installed" "$available"
   ;;
 *)
-  printf 'usage: omihomo-install check|install|update\n' >&2
+  printf 'usage: omihomo-install.sh check|install|update\n' >&2
   exit 2
   ;;
 esac

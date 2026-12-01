@@ -20,6 +20,6 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 version=$(jq -er .version manifest.json)
-tools/stage-release "$work/stage" "$work/vendor" "$version"
+tools/stage-release.sh "$work/stage" "$work/vendor" "$version"
 govulncheck -mode binary "$work/stage/omihomo"
 govulncheck -mode binary "$work/stage/omihomo-update"

@@ -7,7 +7,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "omihomo/widget" as Omihomo
 
-// Holds the real panel open against the fake daemon for tools/screenshots/drive,
+// Holds the real panel open against the fake daemon for tools/screenshots/drive.sh,
 // which reaches it through `qs ipc call drive ...`. Keys and clicks go through
 // Qt's input path, as a user's would. The panel closes itself after handing a
 // command to the terminal, so it is reopened.
@@ -54,7 +54,7 @@ ShellRoot {
       for (let i = 0; i < actions.length; i++) {
         if (command !== "omarchy-launch-floating-terminal-with-presentation "
           + Util.shellQuote(Util.shellQuote(panel.installerPath) + " " + actions[i])) continue
-        console.log("DRIVE_TERMINAL ran omihomo-install " + actions[i])
+        console.log("DRIVE_TERMINAL ran omihomo-install.sh " + actions[i])
         Quickshell.execDetached([panel.installerPath, actions[i]])
         return
       }

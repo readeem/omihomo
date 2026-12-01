@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Recaptures the README screenshots from the real panel, fed fixed data.
-# Usage: tools/screenshots/capture [output-dir]   (default: the repository)
+# Usage: tools/screenshots/capture.sh [output-dir]   (default: the repository)
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/stage"
+source "$(dirname "${BASH_SOURCE[0]}")/stage.sh"
 out=$(realpath -m "${1:-$root}")
 wallpaper=$(compgen -G '/usr/share/omarchy/themes/tokyo-night/backgrounds/*-winding-road.*' | head -n 1) || {
   printf 'capture needs the Tokyo Night winding road background\n' >&2

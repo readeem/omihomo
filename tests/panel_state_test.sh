@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 tests_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-source "$tests_dir/../tools/screenshots/stage"
+source "$tests_dir/../tools/screenshots/stage.sh"
 work=$(mktemp -d /tmp/omihomo-panel-state.XXXXXXXX)
 daemon=
 cleanup() {

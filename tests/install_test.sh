@@ -6,7 +6,7 @@ project_root=$(cd "$(dirname "$0")/.." && pwd)
 test_root=$(mktemp -d)
 trap 'rm -r -- "$test_root"' EXIT
 mkdir -p "$test_root/bin" "$test_root/project/bin" "$test_root/project/internal/update"
-cp "$project_root/bin/omihomo-install" "$test_root/project/bin/"
+cp -P "$project_root/bin/omihomo-install"{,.sh} "$test_root/project/bin/"
 jq '.version = "1.0.0"' "$project_root/manifest.json" > "$test_root/project/manifest.json"
 export INSTALL_TEST_ROOT="$test_root" INSTALL_TEST_LOG="$test_root/commands"
 export HOME="$test_root/home"
@@ -106,16 +106,16 @@ if [[ ${INSTALL_TEST_PLUGIN_DECLINE:-0} == 1 ]]; then
   "${git[@]}" commit-tree -p HEAD -m fetched 'HEAD^{tree}' > "$plugin/.git/FETCH_HEAD"
   exit 0
 fi
-printf '#!/usr/bin/env bash\nprintf "updated script %%s\\n" "$*" >> "$INSTALL_TEST_LOG"\n' > "$plugin/bin/omihomo-install.new"
-chmod +x "$plugin/bin/omihomo-install.new"
-mv "$plugin/bin/omihomo-install.new" "$plugin/bin/omihomo-install"
+printf '#!/usr/bin/env bash\nprintf "updated script %%s\\n" "$*" >> "$INSTALL_TEST_LOG"\n' > "$plugin/bin/omihomo-install.sh.new"
+chmod +x "$plugin/bin/omihomo-install.sh.new"
+mv "$plugin/bin/omihomo-install.sh.new" "$plugin/bin/omihomo-install.sh"
 "${git[@]}" commit -qam update
 "${git[@]}" rev-parse HEAD > "$plugin/.git/FETCH_HEAD"
 exit "${INSTALL_TEST_PLUGIN_EXIT:-0}"
 MOCK
 chmod +x "$test_root/bin/"* "$test_root/installer"
 export PATH="$test_root/bin:$PATH"
-installer="$test_root/project/bin/omihomo-install"
+installer="$test_root/project/bin/omihomo-install.sh"
 
 run_install() {
   local expected_exit=$1 mode=$2 expected_commands=$3 actual_exit=0
@@ -169,20 +169,21 @@ managed_checkout() {
   git -C "$plugins/dev.readeem.omihomo" -c user.name=test -c user.email=test@example.org commit -qm plugin
 }
 managed_checkout
-INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install" INSTALL_TEST_INSTALLED=0.9.0-1 \
+INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install.sh" INSTALL_TEST_INSTALLED=0.9.0-1 \
   run_install 0 update $'omarchy plugin update dev.readeem.omihomo\nupdated script update-core'
 managed_checkout
-INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install" INSTALL_TEST_PLUGIN_DECLINE=1 INSTALL_TEST_INSTALLED=0.9.0-1 \
+INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install.sh" INSTALL_TEST_PLUGIN_DECLINE=1 INSTALL_TEST_INSTALLED=0.9.0-1 \
   run_install 1 update 'omarchy plugin update dev.readeem.omihomo'
 managed_checkout
-INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install" INSTALL_TEST_PLUGIN_EXIT=44 INSTALL_TEST_INSTALLED=0.9.0-1 \
+INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install.sh" INSTALL_TEST_PLUGIN_EXIT=44 INSTALL_TEST_INSTALLED=0.9.0-1 \
   run_install 44 update 'omarchy plugin update dev.readeem.omihomo'
 # The updated script restarts the shell, the only way Omarchy loads the new widget.
 managed_checkout
-managed="$plugins/dev.readeem.omihomo/bin/omihomo-install"
+managed="$plugins/dev.readeem.omihomo/bin/omihomo-install.sh"
 INSTALL_TEST_SCRIPT=$managed INSTALL_TEST_INSTALLED=0.9.0-1 \
   run_install 0 update-core $'package update 1.0.0\nomarchy restart shell'
-INSTALL_TEST_SCRIPT=$managed INSTALL_TEST_INSTALLED=1.0.0-1 run_install 0 update-core 'omarchy restart shell'
+# Released installers hand off to this path after updating the plugin.
+INSTALL_TEST_SCRIPT=${managed%.sh} INSTALL_TEST_INSTALLED=1.0.0-1 run_install 0 update-core 'omarchy restart shell'
 INSTALL_TEST_SCRIPT=$managed INSTALL_TEST_INSTALLED=1.0.0-1 INSTALL_TEST_RESTART_EXIT=1 \
   run_install 0 update-core 'omarchy restart shell'
 grep -q 'omarchy restart shell' "$test_root/err"
@@ -190,7 +191,7 @@ INSTALL_TEST_SCRIPT=$managed INSTALL_TEST_INSTALLED=0.9.0-1 INSTALL_TEST_PACKAGE
   run_install 42 update-core 'package update 1.0.0'
 rm -r "$plugins/dev.readeem.omihomo"
 ln -s "$test_root/project" "$plugins/dev.readeem.omihomo"
-INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install" INSTALL_TEST_INSTALLED=0.9.0-1 \
+INSTALL_TEST_SCRIPT="$plugins/dev.readeem.omihomo/bin/omihomo-install.sh" INSTALL_TEST_INSTALLED=0.9.0-1 \
   run_install 0 update 'package update 1.0.0'
 INSTALL_TEST_REDIRECT=1 run_install 1 install ''
 INSTALL_TEST_HTTP_ERROR=1 run_install 1 check ''

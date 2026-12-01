@@ -53,7 +53,7 @@ printf 'keep\n' > /etc/systemd/system/tailscaled.service.d/other.conf
 if [[ $1 != no-dropin ]]; then
   printf 'owned\n' > /etc/systemd/system/tailscaled.service.d/omihomo.conf
 fi
-source /tmp/omihomo.install
+source /tmp/omihomo.install.sh
 pre_remove
 [[ ! -e /etc/systemd/system/tailscaled.service.d/omihomo.conf \
   && $(cat /etc/systemd/system/tailscaled.service.d/other.conf) == keep ]]
@@ -80,7 +80,7 @@ for mode in offline online no-dropin; do
   bwrap --unshare-all --die-with-parent --new-session --uid 0 --gid 0 \
     --ro-bind / / --tmpfs /tmp --tmpfs /run --tmpfs /etc/systemd/system --proc /proc --dev /dev \
     --ro-bind "$work/systemctl" /usr/bin/systemctl \
-    --ro-bind "$root/packaging/omihomo.install" /tmp/omihomo.install \
+    --ro-bind "$root/packaging/omihomo.install.sh" /tmp/omihomo.install.sh \
     --ro-bind "$work/test-remove" /tmp/test-remove \
     -- /usr/bin/bash /tmp/test-remove "$mode"
 done

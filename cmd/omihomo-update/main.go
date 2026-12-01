@@ -37,7 +37,7 @@ func run() error {
 		return fmt.Errorf("usage: omihomo-update check | install VERSION | update VERSION")
 	}
 	if args[0] != "check" && os.Geteuid() != 0 {
-		return fmt.Errorf("run the plugin's omihomo-install command to authenticate installation")
+		return fmt.Errorf("run the plugin's bin/omihomo-install.sh script to authenticate installation")
 	}
 	key, err := update.PublicKey()
 	if err != nil {

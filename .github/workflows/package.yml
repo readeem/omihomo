@@ -41,7 +41,7 @@ jobs:
           [[ $version =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] || { echo "manifest.json version $version is not X.Y.Z"; exit 1; }
           name=omihomo-$version
           stage=dist/$name
-          tools/stage-release "$stage" dist/vendor "$version"
+          tools/stage-release.sh "$stage" dist/vendor "$version"
           install -m755 "$stage/omihomo-update" "dist/omihomo-update-$version-x86_64"
           epoch=$(git log -1 --format=%ct)
           pack() { tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner -C dist -cf - "$1" | gzip -n > "dist/$2"; }
@@ -85,7 +85,7 @@ jobs:
       - name: render the PKGBUILD
         run: |
           mkdir build
-          cp packaging/PKGBUILD packaging/omihomo.install "dist/omihomo-$VERSION-x86_64.tar.gz" build/
+          cp packaging/PKGBUILD packaging/omihomo.install.sh "dist/omihomo-$VERSION-x86_64.tar.gz" build/
           sed -i -e "s/^pkgver=.*/pkgver=$VERSION/" -e "s/^sha256sums=.*/sha256sums=('$SHA256')/" build/PKGBUILD
           grep -qx "pkgver=$VERSION" build/PKGBUILD
           grep -qx "sha256sums=('$SHA256')" build/PKGBUILD

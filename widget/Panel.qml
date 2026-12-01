@@ -66,7 +66,7 @@ Panel {
   readonly property UpdateService updater: updateService
   readonly property color barIconColor: omihomo.coreActive ? barForeground : Qt.darker(barForeground, 1.55)
 
-  readonly property string installerPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omihomo-install")).replace(/^file:\/\//, ""))
+  readonly property string installerPath: decodeURIComponent(String(Qt.resolvedUrl("../bin/omihomo-install.sh")).replace(/^file:\/\//, ""))
   // Without a daemon to talk to, the panel is one card saying why, and the
   // commands that fix it, run in a terminal since they ask for a password.
   readonly property var setup: {
