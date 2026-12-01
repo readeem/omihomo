@@ -48,9 +48,12 @@ mise run release 1.2.3
 
 CI loads the widget on the latest stable Omarchy tag and the edge branch; the manual test covers
 the popups on a real stable install. The task refuses a release whose widget changed since the
-last one without new screenshots or a `Screenshots:` rationale. After CI passes, approve the `release` deployment. CI signs, uploads to a draft, publishes, then
-fast-forwards `release` to the tag. If CI fails before approval, nothing is published: fix it on
-`next`, delete the tag locally and on `origin`, and run the task again.
+last one without new screenshots or a `Screenshots:` rationale. CI opens a draft release from
+[release-notes-template.md](release-notes-template.md) before the `release` approval gate; edit
+the draft before approving the deployment, or publication fails if the draft still matches the
+template. After approval, CI signs, uploads to the draft, publishes, then fast-forwards `release`
+to the tag. If CI fails before approval, nothing is published: fix it on `next`, delete the tag
+locally and on `origin`, and run the task again.
 
 Published assets are immutable: reruns compare bytes and fail on differences. Prefer rerunning
 only failed jobs, since Arch's rolling build environment can change package metadata. Release
