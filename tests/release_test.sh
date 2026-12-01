@@ -87,3 +87,24 @@ usage_version=1.0.1 bash "$work/release" >"$work/output" 2>&1
   && $(git rev-parse refs/tags/v1.0.1) == "$(git --git-dir="$work/remote" rev-parse refs/tags/v1.0.1)" \
   && $(jq -r .version manifest.json) == 1.0.1 && -z $(git status --porcelain) ]]
 printf 'PASS release local-tag refusal, failed-push rollback and atomic publication to a fixture remote\n'
+
+rendered=$("$root/tools/release-notes.sh" render v1.3.0 v1.2.1)
+grep -Fq 'compare/v1.2.1...v1.3.0' <<<"$rendered"
+if printf '%s\n' "$rendered" | "$root/tools/release-notes.sh" check v1.3.0 v1.2.1 >/dev/null 2>&1; then
+  printf 'FAIL release notes check accepted unmodified rendered template\n' >&2
+  exit 1
+fi
+if printf '%s\r\n' "$rendered" | sed 's/$/\r/' | "$root/tools/release-notes.sh" check v1.3.0 v1.2.1 >/dev/null 2>&1; then
+  printf 'FAIL release notes check accepted CRLF template\n' >&2
+  exit 1
+fi
+if "$root/tools/release-notes.sh" check v1.3.0 v1.2.1 < "$root/docs/release-notes-template.md" >/dev/null 2>&1; then
+  printf 'FAIL release notes check accepted raw template\n' >&2
+  exit 1
+fi
+if printf '  \n\n' | "$root/tools/release-notes.sh" check v1.3.0 v1.2.1 >/dev/null 2>&1; then
+  printf 'FAIL release notes check accepted empty notes\n' >&2
+  exit 1
+fi
+printf 'Release summary.\n\n## Fixed\n\n- Fixed a bug.\n' | "$root/tools/release-notes.sh" check v1.3.0 v1.2.1
+printf 'PASS release notes template rendering and unmodified-draft rejection\n'
