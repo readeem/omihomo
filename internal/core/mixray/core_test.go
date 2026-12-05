@@ -1400,35 +1400,28 @@ func TestDNSDestination(t *testing.T) {
 	if requests.Load() != before {
 		t.Fatal("rejected DNS reached the configured resolver")
 	}
-	directErr := errors.New("direct dial attempted")
-	transport := fetch.RoutedTransport(c.DialDownload, func(context.Context, string, string) (net.Conn, error) {
-		return nil, directErr
-	})
+	var fallbackCalls atomic.Int32
+	fallback := uplink.Network{Discover: func(ctx context.Context) ([]uplink.Link, error) {
+		fallbackCalls.Add(1)
+		return shared.uplink.Discover(ctx)
+	}}
+	transport := fetch.RoutedTransport(c.DialDownload, fallback.DialContext)
 	t.Cleanup(transport.CloseIdleConnections)
 	downloader := fetch.New(transport)
-	for _, route := range []struct{ activeExit, dnsDestination string }{{"", "REJECT"}, {"REJECT", ""}} {
-		cfg.Mode = protocol.ModeRule
+	for _, route := range []struct{ activeExit, dnsDestination string }{{"", "Dead"}, {"", "REJECT"}, {"REJECT", ""}} {
 		cfg.ActiveExit, cfg.DNSDestination = route.activeExit, route.dnsDestination
 		if err := c.Apply(t.Context(), cfg); err != nil {
 			t.Fatal(err)
 		}
 		lookup("blocked-app.example", false)
-		_, err := downloader.Get(t.Context(), fetch.Request{URL: "https://example.com/sub", AllowDirect: true})
-		if !errors.Is(err, uplink.ErrDownloadRoute) {
-			t.Fatalf("fallback without a rule evaluation for %+v: %v", route, err)
+		beforeFallback := fallbackCalls.Load()
+		request := fetch.Request{URL: "https://example.com/sub"}
+		if _, err := downloader.Get(t.Context(), request); !errors.Is(err, fetch.ErrDirectRequired) || fallbackCalls.Load() != beforeFallback {
+			t.Fatalf("unapproved fallback for %+v: %v", route, err)
 		}
-		cfg.Mode = protocol.ModeGlobal
-		if err := c.Apply(t.Context(), cfg); err != nil {
-			t.Fatal(err)
-		}
-		for _, attempt := range []struct {
-			allowDirect bool
-			want        error
-		}{{false, fetch.ErrDirectRequired}, {true, directErr}} {
-			_, err := downloader.Get(t.Context(), fetch.Request{URL: "https://example.com/sub", AllowDirect: attempt.allowDirect})
-			if !errors.Is(err, attempt.want) {
-				t.Fatalf("rejected route %+v, direct allowed %v: got %v, want %v", route, attempt.allowDirect, err, attempt.want)
-			}
+		request.AllowDirect = true
+		if _, err := downloader.Get(t.Context(), request); !errors.Is(err, uplink.ErrDownloadAddress) || fallbackCalls.Load() != beforeFallback+1 {
+			t.Fatalf("approved fallback for %+v: %v", route, err)
 		}
 		if _, err := c.DialDownload(t.Context(), "tcp", "127.0.0.1:443"); !errors.Is(err, uplink.ErrDownloadAddress) {
 			t.Fatalf("rejected route %+v accepted a loopback download: %v", route, err)
@@ -1437,7 +1430,6 @@ func TestDNSDestination(t *testing.T) {
 	if requests.Load() != before {
 		t.Fatal("blocked application DNS reached the configured resolver")
 	}
-	cfg.Mode = protocol.ModeRule
 	cfg.ActiveExit = ""
 	cfg.DNSDestination = ""
 	if err := c.Apply(t.Context(), cfg); err != nil {

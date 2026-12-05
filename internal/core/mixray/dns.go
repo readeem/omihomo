@@ -22,7 +22,6 @@ import (
 
 	"github.com/readeem/omixoro/internal/core"
 	"github.com/readeem/omixoro/internal/httpcause"
-	"github.com/readeem/omixoro/internal/protocol"
 	"github.com/readeem/omixoro/internal/uplink"
 )
 
@@ -238,18 +237,11 @@ func (c *Core) DialDownload(ctx context.Context, network, address string) (net.C
 		return nil, err
 	}
 	if !metadata.Resolved() {
-		var ips []netip.Addr
-		var err error
 		if rt.cfg.DNSDestination == "REJECT" || (rt.cfg.DNSDestination == "" && rt.cfg.ActiveExit == "REJECT") {
-			err = &net.OpError{Op: "lookup", Err: errors.New("the configured DNS destination is unavailable")}
-		} else {
-			ips, err = lookupIPs(ctx, metadata.Host, dnsResolver)
+			return nil, &net.OpError{Op: "lookup", Err: errors.New("the configured DNS destination is unavailable")}
 		}
+		ips, err := lookupIPs(ctx, metadata.Host, dnsResolver)
 		if err != nil {
-			// Provider DNS could pick an address the running rules would reject.
-			if rt.cfg.Mode == protocol.ModeRule && len(rt.rules) > 0 {
-				return nil, fmt.Errorf("%w: %w", uplink.ErrDownloadRoute, err)
-			}
 			return nil, err
 		}
 		metadata.DstIP = ips[0]
