@@ -22,6 +22,7 @@ import (
 
 	"github.com/readeem/omixoro/internal/core"
 	"github.com/readeem/omixoro/internal/httpcause"
+	"github.com/readeem/omixoro/internal/protocol"
 	"github.com/readeem/omixoro/internal/uplink"
 )
 
@@ -219,9 +220,7 @@ func (d downloadDNS) ExchangeContext(ctx context.Context, query *dns.Msg) (*dns.
 	return nil, errors.Join(failures...)
 }
 
-// DialDownload resolves the destination locally with application DNS and uses
-// the primary exit, regardless of traffic rules. The synchronous dial exposes
-// connectivity failures before HTTPS begins, unlike the inner tunnel pipe.
+// DialDownload reports connectivity failures before HTTPS begins.
 func (c *Core) DialDownload(ctx context.Context, network, address string) (net.Conn, error) {
 	c.mu.Lock()
 	running, rt, dnsResolver := c.running, c.current, c.downloadDNS
@@ -232,34 +231,70 @@ func (c *Core) DialDownload(ctx context.Context, network, address string) (net.C
 	if network != "tcp" && network != "tcp4" && network != "tcp6" {
 		return nil, fmt.Errorf("downloads require TCP")
 	}
-	metadata := &constant.Metadata{NetWork: constant.TCP, Type: constant.INNER}
+	ctx, cancel := withRuntimeLifetime(ctx, rt.probeContext)
+	defer cancel()
+	metadata := &constant.Metadata{NetWork: constant.TCP, Type: constant.INNER, Process: constant.MihomoName}
 	if err := metadata.SetRemoteAddress(address); err != nil {
 		return nil, err
 	}
-	resolved := metadata.Resolved()
-	blocked := rt.cfg.ActiveExit == "REJECT" || (!resolved && rt.cfg.DNSDestination == "REJECT")
-	if !resolved && !blocked {
-		ips, err := lookupIPs(ctx, metadata.Host, dnsResolver)
+	if !metadata.Resolved() {
+		var ips []netip.Addr
+		var err error
+		if rt.cfg.DNSDestination == "REJECT" || (rt.cfg.DNSDestination == "" && rt.cfg.ActiveExit == "REJECT") {
+			err = &net.OpError{Op: "lookup", Err: errors.New("the configured DNS destination is unavailable")}
+		} else {
+			ips, err = lookupIPs(ctx, metadata.Host, dnsResolver)
+		}
 		if err != nil {
+			// Provider DNS could pick an address the running rules would reject.
+			if rt.cfg.Mode == protocol.ModeRule && len(rt.rules) > 0 {
+				return nil, fmt.Errorf("%w: %w", uplink.ErrDownloadRoute, err)
+			}
 			return nil, err
 		}
 		metadata.DstIP = ips[0]
 	}
-	if resolved || !blocked {
-		if err := uplink.CheckDownloadAddress(metadata.DstIP); err != nil {
-			return nil, err
-		}
+	c.applyMu.Lock()
+	if err := rt.probeContext.Err(); err != nil {
+		c.applyMu.Unlock()
+		return nil, err
 	}
-	if blocked {
-		return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("the download route is blocked by an unavailable exit")}
+	proxy, _, err := tunnel.ResolveTCPRoute(metadata)
+	c.applyMu.Unlock()
+	if err != nil {
+		return nil, err
 	}
-	// HTTP retains the original hostname for SNI, certificates and Host.
+	if err := uplink.CheckDownloadAddress(metadata.DstIP); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if proxy.Type() == constant.Reject || proxy.Type() == constant.RejectDrop {
+		return nil, errors.New("download rejected by the routing policy")
+	}
+	// Dial the address checked against the rules. HTTP still owns SNI and Host.
+	destination := metadata.AddrPort()
 	metadata.Host = ""
-	proxy := tunnel.Proxies()[globalGroup]
-	if proxy == nil {
-		return nil, &net.OpError{Op: "dial", Net: network, Err: core.ErrNotRunning}
+	var conn constant.Conn
+	if proxy.Name() == globalGroup && rt.cfg.ActiveExit == "REJECT" {
+		err = &net.OpError{Op: "dial", Net: network, Err: errors.New("the download route is blocked by an unavailable exit")}
+	} else {
+		conn, err = proxy.DialContext(ctx, metadata)
 	}
-	return proxy.DialContext(ctx, metadata)
+	if stopped := rt.probeContext.Err(); stopped != nil {
+		if conn != nil {
+			conn.Close()
+		}
+		return nil, stopped
+	}
+	if err == nil {
+		return conn, nil
+	}
+	if proxy.Type() == constant.Direct {
+		return nil, fmt.Errorf("%w: %w", uplink.ErrDownloadRoute, err)
+	}
+	return nil, &uplink.DownloadDialError{Destination: destination, Cause: err}
 }
 
 func newBootstrapResolver(normal, provider resolver.Resolver) bootstrapResolver {

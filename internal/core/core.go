@@ -229,7 +229,7 @@ type Core interface {
 	// The caller owns the preparation context through the end of the request.
 	PrepareProbe(ctx context.Context, proxy, address string) (func(context.Context) (net.Conn, error), error)
 
-	// DialDownload uses configured DNS and the primary exit, with synchronous failure reporting.
+	// DialDownload uses configured DNS and routing, with synchronous failure reporting.
 	DialDownload(ctx context.Context, network, address string) (net.Conn, error)
 
 	// ParseLinks reads a list of share links, plain or base64, into proxies

@@ -38,6 +38,9 @@ func RoutedTransport(proxy, direct func(context.Context, string, string) (net.Co
 		if allowed, _ := ctx.Value(directPermission{}).(bool); !allowed {
 			return nil, ErrDirectRequired
 		}
+		if dial, ok := errors.AsType[*uplink.DownloadDialError](err); ok {
+			address = dial.Destination.String()
+		}
 		return direct(ctx, network, address)
 	}
 	return transport

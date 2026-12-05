@@ -19,10 +19,12 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/miekg/dns"
+	"github.com/readeem/mixray/component/dialer"
 	"github.com/readeem/mixray/component/resolver"
 	"github.com/readeem/mixray/tunnel"
 	"github.com/readeem/mixray/tunnel/statistic"
@@ -1405,11 +1407,20 @@ func TestDNSDestination(t *testing.T) {
 	t.Cleanup(transport.CloseIdleConnections)
 	downloader := fetch.New(transport)
 	for _, route := range []struct{ activeExit, dnsDestination string }{{"", "REJECT"}, {"REJECT", ""}} {
+		cfg.Mode = protocol.ModeRule
 		cfg.ActiveExit, cfg.DNSDestination = route.activeExit, route.dnsDestination
 		if err := c.Apply(t.Context(), cfg); err != nil {
 			t.Fatal(err)
 		}
 		lookup("blocked-app.example", false)
+		_, err := downloader.Get(t.Context(), fetch.Request{URL: "https://example.com/sub", AllowDirect: true})
+		if !errors.Is(err, uplink.ErrDownloadRoute) {
+			t.Fatalf("fallback without a rule evaluation for %+v: %v", route, err)
+		}
+		cfg.Mode = protocol.ModeGlobal
+		if err := c.Apply(t.Context(), cfg); err != nil {
+			t.Fatal(err)
+		}
 		for _, attempt := range []struct {
 			allowDirect bool
 			want        error
@@ -1426,6 +1437,7 @@ func TestDNSDestination(t *testing.T) {
 	if requests.Load() != before {
 		t.Fatal("blocked application DNS reached the configured resolver")
 	}
+	cfg.Mode = protocol.ModeRule
 	cfg.ActiveExit = ""
 	cfg.DNSDestination = ""
 	if err := c.Apply(t.Context(), cfg); err != nil {
@@ -1571,9 +1583,11 @@ func TestDownloadsBootstrapAHostnameProxyWithoutResolverRecursion(t *testing.T) 
 	cfg.DNSDestination = "Proxy"
 	cfg.Profile.Proxies = append(cfg.Profile.Proxies, core.Proxy{Name: "Forward", Type: "http", Options: map[string]any{"server": "proxy.example", "port": portNumber}})
 	cfg.Profile.Groups[0].Members = []string{"Forward"}
-	cfg.Profile.Rules = []core.Rule{{Type: "MATCH", Target: "REJECT"}}
+	cfg.Profile.Rules = []core.Rule{{Type: "MATCH", Target: "Proxy"}}
 	c := running(t, cfg)
+	var originCalls atomic.Int32
 	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		originCalls.Add(1)
 		if r.TLS.ServerName != "example.com" {
 			t.Error("download lost its TLS hostname")
 		}
@@ -1584,6 +1598,9 @@ func TestDownloadsBootstrapAHostnameProxyWithoutResolverRecursion(t *testing.T) 
 	var directCalls atomic.Int32
 	transport := fetch.RoutedTransport(c.DialDownload, func(ctx context.Context, network, address string) (net.Conn, error) {
 		directCalls.Add(1)
+		if want := net.JoinHostPort("1.1.1.1", targetPort); address != want {
+			return nil, fmt.Errorf("fallback destination was %s, want %s", address, want)
+		}
 		return (&net.Dialer{}).DialContext(ctx, network, origin.Listener.Addr().String())
 	})
 	transport.TLSClientConfig.RootCAs = origin.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
@@ -1604,6 +1621,25 @@ func TestDownloadsBootstrapAHostnameProxyWithoutResolverRecursion(t *testing.T) 
 	if providerCalls.Load() == 0 || configuredQueries.Load() == 0 || directCalls.Load() != 0 {
 		t.Fatalf("bootstrap/configured/direct calls = %d/%d/%d", providerCalls.Load(), configuredQueries.Load(), directCalls.Load())
 	}
+	for _, rule := range []core.Rule{
+		{Type: "DOMAIN", Value: "example.com", Target: "REJECT"},
+		{Type: "IP-CIDR", Value: "1.1.1.1/32", Target: "REJECT-DROP"},
+	} {
+		cfg.Profile.Rules = []core.Rule{rule, {Type: "MATCH", Target: "Proxy"}}
+		if err := c.Apply(t.Context(), cfg); err != nil {
+			t.Fatal(err)
+		}
+		for _, allow := range []bool{false, true} {
+			_, err := downloader.Get(t.Context(), fetch.Request{URL: "https://example.com:" + targetPort + "/sub", AllowDirect: allow})
+			if err == nil || errors.Is(err, fetch.ErrDirectRequired) || originCalls.Load() != 1 || directCalls.Load() != 0 {
+				t.Fatalf("%s with fallback permission %t: err=%v, origin=%d, fallback=%d", rule.Type, allow, err, originCalls.Load(), directCalls.Load())
+			}
+		}
+	}
+	cfg.Profile.Rules = []core.Rule{{Type: "MATCH", Target: "Proxy"}}
+	if err := c.Apply(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
 	privateAnswer.Store(true)
 	for _, address := range []string{"example.com:" + targetPort, "127.0.0.1:" + targetPort, "[::ffff:127.0.0.1]:" + targetPort, "10.0.0.1:443", "[::1]:443"} {
 		if conn, err := c.DialDownload(t.Context(), "tcp", address); !errors.Is(err, uplink.ErrDownloadAddress) {
@@ -1615,6 +1651,7 @@ func TestDownloadsBootstrapAHostnameProxyWithoutResolverRecursion(t *testing.T) 
 	}
 	privateAnswer.Store(false)
 	// A new config with a dead primary must recover only the daemon's download.
+	cfg.DNSDestination = "Forward"
 	cfg.Profile.Groups[0].Members = []string{"Dead"}
 	if err := c.Apply(t.Context(), cfg); err != nil {
 		t.Fatal(err)
@@ -1630,6 +1667,39 @@ func TestDownloadsBootstrapAHostnameProxyWithoutResolverRecursion(t *testing.T) 
 	download()
 	if directCalls.Load() != 1 {
 		t.Fatal("direct recovery remained sticky after the proxy recovered")
+	}
+}
+
+func TestDownloadDirectRuleDialsTheResolvedDestination(t *testing.T) {
+	previousHook, previousNameservers := dialer.DefaultSocketHook, defaultNameservers
+	t.Cleanup(func() { dialer.DefaultSocketHook, defaultNameservers = previousHook, previousNameservers })
+	defaultNameservers = []string{serveDoH(t, func(context.Context, dns.Question) net.IP {
+		return net.IPv4(1, 1, 1, 1)
+	})}
+	directDial := errors.New("observed direct dial to the origin")
+	dialer.DefaultSocketHook = func(_, address string, _ syscall.RawConn) error {
+		if address == "1.1.1.1:443" {
+			return directDial
+		}
+		return nil
+	}
+	cfg := testConfig()
+	cfg.DNSDestination = "Local"
+	cfg.Profile.Groups[0].Members = []string{"Dead"}
+	cfg.Profile.Rules = []core.Rule{
+		{Type: "DOMAIN", Value: "example.com", Target: "DIRECT"},
+		{Type: "MATCH", Target: "REJECT"},
+	}
+	c := running(t, cfg)
+	fallback := errors.New("unexpected direct fallback")
+	transport := fetch.RoutedTransport(c.DialDownload, func(context.Context, string, string) (net.Conn, error) {
+		return nil, fallback
+	})
+	for _, allow := range []bool{false, true} {
+		_, err := fetch.New(transport).Get(t.Context(), fetch.Request{URL: "https://example.com/sub", AllowDirect: allow})
+		if !errors.Is(err, directDial) {
+			t.Fatalf("DIRECT with fallback permission %t: %v", allow, err)
+		}
 	}
 }
 

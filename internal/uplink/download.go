@@ -7,6 +7,7 @@ import (
 
 var (
 	ErrDownloadAddress = errors.New("downloads require a public address")
+	ErrDownloadRoute   = errors.New("download route unavailable")
 	downloadIPv6       = netip.MustParsePrefix("2000::/3")
 	downloadBlocked    = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"),
@@ -24,6 +25,17 @@ var (
 		netip.MustParsePrefix("3fff::/20"),
 	}
 )
+
+// DownloadDialError carries the destination authorized by the running route
+// so an approved fallback cannot reach a different address through DNS.
+type DownloadDialError struct {
+	Destination netip.AddrPort
+	Cause       error
+}
+
+func (e *DownloadDialError) Error() string { return e.Cause.Error() }
+
+func (e *DownloadDialError) Unwrap() error { return e.Cause }
 
 // CheckDownloadAddress checks the address that will actually be dialed, after
 // resolution. DNS servers and proxy endpoints are configured independently;

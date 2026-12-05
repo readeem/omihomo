@@ -42,7 +42,7 @@ func (n Network) links(ctx context.Context) ([]Link, error) {
 // Recoverable only admits connectivity failures. In particular, a certificate,
 // TLS protocol, proxy authentication or HTTP error is never recovery permission.
 func Recoverable(err error) bool {
-	if errors.Is(err, ErrDownloadAddress) {
+	if errors.Is(err, ErrDownloadAddress) || errors.Is(err, ErrDownloadRoute) {
 		return false
 	}
 	for nested := err; nested != nil; nested = errors.Unwrap(nested) {

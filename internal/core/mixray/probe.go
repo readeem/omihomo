@@ -36,7 +36,7 @@ func (c *Core) TestDelay(ctx context.Context, group string, proxies []string, ex
 	runtime := c.probeRuntime()
 	tested := g.Proxies()
 	c.applyMu.Unlock()
-	ctx, cancel := runtime.withLifetime(ctx)
+	ctx, cancel := withRuntimeLifetime(ctx, runtime.lifetime)
 	defer cancel()
 	if except != "" {
 		tested = slices.DeleteFunc(slices.Clone(tested), func(p constant.Proxy) bool { return p.Name() == except })
@@ -168,14 +168,14 @@ func (c *Core) PrepareProbe(ctx context.Context, name, address string) (func(con
 	if err != nil {
 		return nil, err
 	}
-	prepare, cancel := runtime.withLifetime(ctx)
+	prepare, cancel := withRuntimeLifetime(ctx, runtime.lifetime)
 	defer cancel()
 	dial, err := runtime.prepare(prepare, proxy, metadata)
 	if err != nil {
 		return nil, err
 	}
 	return func(request context.Context) (net.Conn, error) {
-		request, cancel := runtime.withLifetime(request)
+		request, cancel := withRuntimeLifetime(request, runtime.lifetime)
 		conn, err := dial(request)
 		if err != nil {
 			cancel()
@@ -221,10 +221,10 @@ func (c *Core) probeRuntime() probeRuntime {
 	return probeRuntime{c.current.probeContext, c.probeDNS, tunnel.Proxies()}
 }
 
-func (p probeRuntime) withLifetime(ctx context.Context) (context.Context, context.CancelFunc) {
+func withRuntimeLifetime(ctx, lifetime context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(p.lifetime, cancel)
-	if p.lifetime.Err() != nil {
+	stop := context.AfterFunc(lifetime, cancel)
+	if lifetime.Err() != nil {
 		cancel()
 	}
 	return ctx, func() {
