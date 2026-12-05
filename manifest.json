@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dev.readeem.omixoro",
   "name": "Omixoro",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "author": "readeem",
   "license": "GPL-3.0-only",
   "description": "Manage Mixray from the Omarchy bar: subscriptions, groups, configs, rules, latency, and live connections.",
